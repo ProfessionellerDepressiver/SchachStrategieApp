@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   FlipVertical2,
-  ShieldAlert,
   Target,
   Trophy,
   Compass,
@@ -33,28 +32,29 @@ import {
   analyzePositionPrinciples
 } from './engine/offlineEngine';
 
-// Web Audio Soundeffekte (100% Offline)
+// Einmaliger AudioContext für verzögerungsfreie Soundeffekte
+let sharedAudioCtx = null;
 function playMoveSound(isCapture = false) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+    if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+    const osc = sharedAudioCtx.createOscillator();
+    const gain = sharedAudioCtx.createGain();
     osc.type = isCapture ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(isCapture ? 220 : 340, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(90, ctx.currentTime + 0.08);
-    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+    osc.frequency.setValueAtTime(isCapture ? 220 : 340, sharedAudioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(90, sharedAudioCtx.currentTime + 0.07);
+    gain.gain.setValueAtTime(0.12, sharedAudioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + 0.07);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(sharedAudioCtx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + 0.09);
+    osc.stop(sharedAudioCtx.currentTime + 0.08);
   } catch (_) {}
 }
 
 export default function App() {
-  // Service Worker für Offline-Nutzung registrieren
   useEffect(() => {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -75,12 +75,10 @@ export default function App() {
     };
   }, []);
 
-  // Hauptbereich: 'midgame' oder 'endgame'
   const [activeArea, setActiveArea] = useState('midgame');
   const [activeCategoryId, setActiveCategoryId] = useState('midgame-plan');
   const [activeLessonId, setActiveLessonId] = useState('plan-carlsbad');
 
-  // Brett- und Zug-States
   const [fen, setFen] = useState(MIDGAME_LESSONS[0].fen);
   const [moveHistory, setMoveHistory] = useState([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
@@ -89,21 +87,18 @@ export default function App() {
   const [legalTargets, setLegalTargets] = useState([]);
   const [showArrows, setShowArrows] = useState(true);
 
-  // Rechtes Smart Info Panel Tabs
-  const [infoTab, setInfoTab] = useState('plan'); // 'plan' | 'traps' | 'games' | 'arrows'
+  const [infoTab, setInfoTab] = useState('plan');
   const [atlasOpen, setAtlasOpen] = useState(false);
 
-  // Meisterpartien Strict Replay State
   const [activeMasterGame, setActiveMasterGame] = useState(null);
   const [masterMoveIndex, setMasterMoveIndex] = useState(0);
   const [masterWarning, setMasterWarning] = useState('');
 
-  // Engine State
   const [engineInfo, setEngineInfo] = useState({
     evalText: '+0.2',
     numericEval: 0.2,
     bestMove: null,
-    source: 'Offline-Engine'
+    source: 'Sofort-Eval'
   });
   const stockfishRef = useRef(null);
 
@@ -113,15 +108,18 @@ export default function App() {
     return () => sf.destroy();
   }, []);
 
+  // Engine erst NACH dem Rendern des Zugs starten, damit Klicks sofort reagieren
   useEffect(() => {
-    if (stockfishRef.current) {
-      stockfishRef.current.analyze(fen, (info) => {
-        setEngineInfo(info);
-      });
-    }
+    const timer = setTimeout(() => {
+      if (stockfishRef.current) {
+        stockfishRef.current.analyze(fen, (info) => {
+          setEngineInfo(info);
+        });
+      }
+    }, 30);
+    return () => clearTimeout(timer);
   }, [fen]);
 
-  // Aktuelle Daten auflösen
   const allCategories = useMemo(
     () => [...MIDGAME_CATEGORIES, ...ENDGAME_CATEGORIES],
     []
@@ -148,7 +146,6 @@ export default function App() {
     [allLessons, activeLessonId]
   );
 
-  // Lektion laden
   const loadLesson = (lesson) => {
     setActiveMasterGame(null);
     setMasterMoveIndex(0);
@@ -169,7 +166,6 @@ export default function App() {
     setAtlasOpen(false);
   };
 
-  // Bereich wechseln
   const switchArea = (area) => {
     setActiveArea(area);
     const firstCat =
@@ -179,14 +175,12 @@ export default function App() {
     if (firstLesson) loadLesson(firstLesson);
   };
 
-  // Unterreiter wechseln
   const selectCategory = (catId) => {
     setActiveCategoryId(catId);
     const firstLesson = allLessons.find((l) => l.categoryId === catId);
     if (firstLesson) loadLesson(firstLesson);
   };
 
-  // Meisterpartie starten
   const startMasterGame = (game) => {
     setActiveMasterGame(game);
     setMasterMoveIndex(0);
@@ -200,7 +194,6 @@ export default function App() {
     setInfoTab('games');
   };
 
-  // Prüfen, ob wir noch in der aktuellen Lektion-Hauptvariante sind
   const lessonProgress = useMemo(() => {
     if (activeMasterGame) return { inLine: false, step: 0, offLine: false };
     const line = currentLesson.mainLine || [];
@@ -214,11 +207,9 @@ export default function App() {
     return { inLine: false, step: moveHistory.length, offLine: true };
   }, [activeMasterGame, currentLesson, moveHistory]);
 
-  // Zug ausführen
   const executeMove = (moveInput) => {
     const chess = new Chess(fen);
 
-    // Strict Master Game Mode
     if (activeMasterGame) {
       const expectedSan = activeMasterGame.moves[masterMoveIndex];
       if (!expectedSan) return false;
@@ -248,7 +239,6 @@ export default function App() {
       return true;
     }
 
-    // Normaler Strategie- & Analyse-Modus
     let moveResult = null;
     try {
       moveResult = chess.move(moveInput);
@@ -268,36 +258,38 @@ export default function App() {
     return true;
   };
 
-  // Klick-zu-Klick Steuerung
   const handleSquareClick = (square) => {
-    const chess = new Chess(fen);
-
     if (selectedSquare) {
       if (selectedSquare === square) {
         setSelectedSquare(null);
         setLegalTargets([]);
         return;
       }
-      const moved = executeMove({
-        from: selectedSquare,
-        to: square,
-        promotion: 'q'
-      });
-      if (moved) return;
+      const isTarget = legalTargets.some((t) => t.to === square);
+      if (isTarget) {
+        executeMove({
+          from: selectedSquare,
+          to: square,
+          promotion: 'q'
+        });
+        return;
+      }
     }
 
+    const chess = new Chess(fen);
     const piece = chess.get(square);
     if (piece && piece.color === chess.turn()) {
       const moves = chess.moves({ square, verbose: true });
       setSelectedSquare(square);
-      setLegalTargets(moves.map((m) => ({ to: m.to, captured: Boolean(m.captured) })));
+      setLegalTargets(
+        moves.map((m) => ({ to: m.to, captured: Boolean(m.captured) }))
+      );
     } else {
       setSelectedSquare(null);
       setLegalTargets([]);
     }
   };
 
-  // Vor- und Zurückspringen
   const stepBack = () => {
     if (activeMasterGame) {
       if (masterMoveIndex <= 0) return;
@@ -350,7 +342,10 @@ export default function App() {
       return;
     }
 
-    if (lessonProgress.inLine && lessonProgress.step < currentLesson.mainLine.length) {
+    if (
+      lessonProgress.inLine &&
+      lessonProgress.step < currentLesson.mainLine.length
+    ) {
       executeMove(currentLesson.mainLine[lessonProgress.step]);
     }
   };
@@ -367,11 +362,9 @@ export default function App() {
     setLegalTargets([]);
   };
 
-  // Pfeile berechnen
   const boardArrows = useMemo(() => {
     if (!showArrows) return [];
     const arrows = [];
-    const chess = new Chess(fen);
 
     const sanToArrow = (san, color) => {
       try {
@@ -382,7 +375,6 @@ export default function App() {
       return null;
     };
 
-    // 1. Im Meisterpartien-Modus: Ausschließlich rote Pfeile!
     if (activeMasterGame) {
       const nextSan = activeMasterGame.moves[masterMoveIndex];
       if (nextSan) {
@@ -392,7 +384,6 @@ export default function App() {
       return arrows;
     }
 
-    // 2. In der Lektion-Hauptvariante: Grün = Hauptplan, Blau/Orange = Alternativen, Rot = Falle (im Fallen-Tab)
     if (lessonProgress.inLine) {
       const nextMainSan = currentLesson.mainLine[lessonProgress.step];
       if (nextMainSan) {
@@ -415,8 +406,7 @@ export default function App() {
       return arrows;
     }
 
-    // 3. Außerhalb der Hauptlinie: Türkiser Offline-Stockfish-Pfeil
-    if (engineInfo.bestMove && !chess.isGameOver()) {
+    if (engineInfo.bestMove) {
       arrows.push({
         startSquare: engineInfo.bestMove.from,
         endSquare: engineInfo.bestMove.to,
@@ -433,10 +423,9 @@ export default function App() {
     lessonProgress,
     currentLesson,
     infoTab,
-    engineInfo
+    engineInfo.bestMove
   ]);
 
-  // Felder-Highlights für Klick-zu-Klick
   const squareStyles = useMemo(() => {
     const styles = {};
     if (selectedSquare) {
@@ -461,7 +450,6 @@ export default function App() {
     [fen]
   );
 
-  // Bewertungsbalken Prozentwert (Weiß unten/links)
   const evalPercent = useMemo(() => {
     const clamped = Math.max(-8, Math.min(8, engineInfo.numericEval));
     return Math.round(((clamped + 8) / 16) * 100);
@@ -486,7 +474,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Bereichs-Umschalter: Mittelspiel vs. Endspiel + Atlas */}
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => switchArea('midgame')}
@@ -528,7 +515,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Horizontal scrollbare Unterreiter-Leiste für schnellen Wechsel am Handy */}
         <div className="max-w-7xl mx-auto mt-2.5 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
           {visibleCategories.map((cat) => {
             const active = cat.id === activeCategoryId;
@@ -551,11 +537,10 @@ export default function App() {
         </div>
       </header>
 
-      {/* Hauptbereich: Brett links + Smart Info Panel rechts */}
+      {/* Hauptbereich */}
       <main className="max-w-7xl w-full mx-auto flex-1 p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Linke Spalte: Lektions-Auswahl, Eval-Bar, Schachbrett & Steuerung */}
+        {/* Linke Spalte */}
         <div className="lg:col-span-6 flex flex-col items-center w-full">
-          {/* Lektions-Umschalter innerhalb des gewählten Reiters */}
           <div className="w-full max-w-[540px] mb-2.5 flex flex-wrap gap-1.5">
             {categoryLessons.map((les) => (
               <button
@@ -573,7 +558,6 @@ export default function App() {
             ))}
           </div>
 
-          {/* Live-Bewertungsbalken */}
           <div className="w-full max-w-[540px] mb-2 bg-slate-900 border border-slate-800 rounded-xl p-2">
             <div className="flex justify-between items-center text-[11px] mb-1 px-1">
               <span className="font-mono font-bold text-slate-200">
@@ -586,17 +570,16 @@ export default function App() {
             </div>
             <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden flex border border-slate-700">
               <div
-                className="bg-slate-100 transition-all duration-300"
+                className="bg-slate-100 transition-all duration-200"
                 style={{ width: `${evalPercent}%` }}
               />
               <div
-                className="bg-slate-950 transition-all duration-300"
+                className="bg-slate-950 transition-all duration-200"
                 style={{ width: `${100 - evalPercent}%` }}
               />
             </div>
           </div>
 
-          {/* Schachbrett (react-chessboard v5 options API) */}
           <div className="w-full max-w-[540px] aspect-square rounded-xl overflow-hidden shadow-2xl border-2 border-slate-800">
             <Chessboard
               options={{
@@ -619,12 +602,11 @@ export default function App() {
                 allowDrawingArrows: true,
                 clearArrowsOnClick: false,
                 clearArrowsOnPositionChange: false,
-                animationDurationInMs: 180
+                animationDurationInMs: 120
               }}
             />
           </div>
 
-          {/* Steuerungsleiste unter dem Brett */}
           <div className="w-full max-w-[540px] mt-3 grid grid-cols-5 gap-1.5">
             <button
               onClick={stepBack}
@@ -669,9 +651,8 @@ export default function App() {
           </div>
         </div>
 
-        {/* Rechte Spalte: 4-Tab Smart Info Panel */}
+        {/* Rechte Spalte */}
         <div className="lg:col-span-6 w-full bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-          {/* Panel Header */}
           <div className="p-4 bg-slate-800/80 border-b border-slate-700/80">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30">
@@ -693,7 +674,6 @@ export default function App() {
             </p>
           </div>
 
-          {/* 4 Tabs */}
           <div className="grid grid-cols-4 border-b border-slate-800 bg-slate-950/60 text-xs font-bold">
             <button
               onClick={() => setInfoTab('plan')}
@@ -737,9 +717,7 @@ export default function App() {
             </button>
           </div>
 
-          {/* Tab Inhalte */}
           <div className="p-4 sm:p-5 space-y-4 text-sm leading-relaxed max-h-[600px] overflow-y-auto">
-            {/* TAB 1: PLAN & DIAGNOSE */}
             {infoTab === 'plan' && (
               <>
                 {lessonProgress.offLine && !activeMasterGame && (
@@ -793,7 +771,6 @@ export default function App() {
                   </ul>
                 </div>
 
-                {/* Hauptvariante Züge zum Anklicken */}
                 <div className="bg-emerald-950/30 border border-emerald-700/40 p-3.5 rounded-xl">
                   <div className="text-xs font-bold text-emerald-300 mb-1.5">
                     Muster-Ausführung (Grüner Pfeil):
@@ -819,7 +796,6 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Spielbare Alternativen (Blau / Orange) */}
                 {currentLesson.alternatives?.length > 0 && (
                   <div>
                     <h3 className="text-xs uppercase tracking-wider font-bold text-slate-400 mb-1.5">
@@ -843,7 +819,6 @@ export default function App() {
               </>
             )}
 
-            {/* TAB 2: FALLEN & ABTAUSCH-CHECK */}
             {infoTab === 'traps' && (
               <div className="space-y-4">
                 {currentLesson.trap ? (
@@ -894,7 +869,6 @@ export default function App() {
               </div>
             )}
 
-            {/* TAB 3: MEISTERPARTIEN (STRICT REPLAY MIT ROTEN PFEILEN) */}
             {infoTab === 'games' && (
               <div className="space-y-4">
                 {activeMasterGame && (
@@ -964,7 +938,6 @@ export default function App() {
               </div>
             )}
 
-            {/* TAB 4: PFEILFARBEN */}
             {infoTab === 'arrows' && (
               <div className="space-y-2.5 text-xs">
                 <div className="bg-slate-800/50 border border-slate-700/70 p-3 rounded-xl flex items-center gap-3">
@@ -1022,7 +995,7 @@ export default function App() {
         </div>
       </main>
 
-      {/* Modal: Alle 12 Reiter im Überblick (Strategie- & Endspiel-Atlas) */}
+      {/* Modal: Alle 12 Reiter */}
       {atlasOpen && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3">
           <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full max-h-[88vh] overflow-y-auto p-5 space-y-5 shadow-2xl">
