@@ -1,37 +1,43 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Chess } from 'chess.js';
-import { Chessboard } from 'react-chessboard';
+// 1. Oben in src/App.jsx bei den Imports:
 import {
-  BookOpen,
-  Compass,
-  Crown,
-  RotateCcw,
-  FlipVertical,
-  ChevronRight,
-  ChevronLeft,
-  AlertTriangle,
-  CheckCircle2,
-  Lightbulb,
-  Swords,
-  ShieldAlert,
-  Sparkles,
-  Upload,
-  Trash2,
-  Play,
-  X
-} from 'lucide-react';
-import {
-  MIDGAME_CATEGORIES,
-  MIDGAME_LESSONS,
-  MIDGAME_MASTER_GAMES
-} from './data/midgameCurriculum';
-import {
-  ENDGAME_CATEGORIES,
-  ENDGAME_LESSONS,
-  ENDGAME_MASTER_GAMES
-} from './data/endgameCurriculum';
-import { StockfishManager } from './engine/offlineEngine';
-import { parsePgnStudyToLessons } from './utils/pgnImporter';
+  OPENING_CATEGORIES,
+  UNIFIED_CATEGORIES,
+  UNIFIED_LESSONS,
+  UNIFIED_MASTER_GAMES
+} from './data/unifiedCurriculum';
+
+// 2. Bei visibleCategories und switchArea:
+const visibleCategories =
+  activeArea === 'openings'
+    ? OPENING_CATEGORIES
+    : activeArea === 'midgame'
+    ? MIDGAME_CATEGORIES
+    : ENDGAME_CATEGORIES;
+
+const switchArea = (area) => {
+  setActiveArea(area);
+  const firstCat =
+    area === 'openings'
+      ? OPENING_CATEGORIES[0]
+      : area === 'midgame'
+      ? MIDGAME_CATEGORIES[0]
+      : ENDGAME_CATEGORIES[0];
+  setActiveCategoryId(firstCat.id);
+  const firstLesson = UNIFIED_LESSONS.find((l) => l.categoryId === firstCat.id);
+  if (firstLesson) loadLesson(firstLesson);
+};
+
+// 3. In der Top-Header-Leiste den Button „Eröffnungen“ ergänzen:
+<button
+  onClick={() => switchArea('openings')}
+  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+    activeArea === 'openings'
+      ? 'bg-sky-500 text-slate-950 shadow'
+      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+  }`}
+>
+  Eröffnungen
+</button>
 
 const STORAGE_KEY_CUSTOM_LESSONS = 'schach_strategie_custom_lessons_v1';
 
