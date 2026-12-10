@@ -30,7 +30,7 @@ import {
   ENDGAME_LESSONS,
   ENDGAME_MASTER_GAMES
 } from './data/endgameCurriculum';
-import { evaluatePositionAsync } from './engine/offlineEngine';
+import { StockfishManager } from './engine/offlineEngine';
 import { parsePgnStudyToLessons } from './utils/pgnImporter';
 
 const STORAGE_KEY_CUSTOM_LESSONS = 'schach_strategie_custom_lessons_v1';
@@ -80,14 +80,22 @@ export default function App() {
   );
   const [masterMoveIndex, setMasterMoveIndex] = useState(0);
 
-  // Engine-Bewertung
+  // Engine-Bewertung (StockfishManager aus src/engine/offlineEngine.js)
   const [engineEval, setEngineEval] = useState({
-    scoreText: '0.0',
+    evalText: '+0.0',
+    numericEval: 0,
     bestMove: null,
-    source: 'Offline'
+    source: 'Sofort-Eval'
   });
 
+  const stockfishRef = useRef(null);
   const audioCtxRef = useRef(null);
+
+  useEffect(() => {
+    const sf = new StockfishManager();
+    stockfishRef.current = sf;
+    return () => sf.destroy();
+  }, []);
 
   useEffect(() => {
     try {
@@ -213,17 +221,15 @@ export default function App() {
     setFeedbackMsg(null);
   }, [currentMasterGame, activeArea]);
 
-  // Asynchrone Engine-Bewertung im Hintergrund
+  // Asynchrone Stockfish-/PeSTO-Bewertung im Hintergrund
   useEffect(() => {
-    let cancelled = false;
-    evaluatePositionAsync(fen, (res) => {
-      if (!cancelled && res) {
-        setEngineEval(res);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
+    if (stockfishRef.current) {
+      stockfishRef.current.analyze(fen, (res) => {
+        if (res) {
+          setEngineEval(res);
+        }
+      });
+    }
   }, [fen]);
 
   // Bereich wechseln
@@ -249,13 +255,13 @@ export default function App() {
     if (firstLesson) setSelectedLessonId(firstLesson.id);
   };
 
-  // Zug ausführen (Lektion, Fallen-Demo oder Meisterpartie)
+  // Zug ausführen
   const attemptMove = (from, to) => {
     const tempGame = new Chess(game.fen());
     const moveObj = tempGame.move({ from, to, promotion: 'q' });
     if (!moveObj) return false;
 
-    // 1. MEISTERPARTIEN-MODUS (Strict Replay mit roten Pfeilen)
+    // 1. MEISTERPARTIEN-MODUS
     if (activeArea === 'masters') {
       const expectedSan = currentMasterGame.moves[masterMoveIndex];
       if (!expectedSan) return false;
@@ -296,11 +302,10 @@ export default function App() {
       }
     }
 
-    // 3. REGULÄRE LEKTION (mit flexibler Akzeptanz guter Alternativen!)
+    // 3. REGULÄRE LEKTION
     if (!currentLesson) return false;
     const expectedMove = currentLesson.mainLine[lessonStep];
 
-    // Prüfen, ob im 1. Zug eine gute Alternative gespielt wurde
     if (lessonStep === 0 && moveObj.san !== expectedMove) {
       const acceptedList = currentLesson.acceptedFirstMoves || [];
       const matchingAlt = (currentLesson.alternatives || []).find(
@@ -322,7 +327,6 @@ export default function App() {
         return true;
       }
 
-      // Prüfen, ob der typische 1500-Elo-Fehler gespielt wurde
       if (currentLesson.trap && moveObj.san === currentLesson.trap.move) {
         setGame(tempGame);
         setFen(tempGame.fen());
@@ -337,7 +341,6 @@ export default function App() {
       }
     }
 
-    // Hauptvariante Zug-für-Zug
     if (expectedMove && moveObj.san === expectedMove) {
       setGame(tempGame);
       setFen(tempGame.fen());
@@ -358,7 +361,6 @@ export default function App() {
           text: `Stark! ${moveObj.san} getroffen.`
         });
 
-        // Automatischer Gegenzug nach kurzer Pause, wenn der Gegner dran ist
         const userSide = currentLesson.side === 'black' ? 'b' : 'w';
         if (
           tempGame.turn() !== userSide &&
@@ -379,7 +381,6 @@ export default function App() {
       return true;
     }
 
-    // Freier Analysezug außerhalb der Hauptlinie
     setGame(tempGame);
     setFen(tempGame.fen());
     setSelectedSquare(null);
@@ -387,12 +388,11 @@ export default function App() {
     playMoveSound(Boolean(moveObj.captured));
     setFeedbackMsg({
       type: 'info',
-      text: `Freier Analysezug (${moveObj.san}). Unten rechts zeigt dir der türkise Pfeil die Engine-Antwort.`
+      text: `Freier Analysezug (${moveObj.san}). Oben zeigt dir der türkise Pfeil die Engine-Empfehlung.`
     });
     return true;
   };
 
-  // Klick-zu-Klick Steuerung
   const handleSquareClick = ({ square }) => {
     if (selectedSquare) {
       if (selectedSquare === square) {
@@ -417,13 +417,11 @@ export default function App() {
     }
   };
 
-  // Drag & Drop Unterstützung
   const handlePieceDrop = ({ sourceSquare, targetSquare }) => {
     if (!targetSquare) return false;
     return attemptMove(sourceSquare, targetSquare);
   };
 
-  // Stellung zurücksetzen
   const resetCurrentBoard = () => {
     if (activeArea === 'masters' && currentMasterGame) {
       const g = new Chess(currentMasterGame.startFen);
@@ -446,7 +444,6 @@ export default function App() {
     }
   };
 
-  // Fallen-Widerlegung live auf dem Brett abspielen
   const startTrapSimulation = () => {
     if (!currentLesson?.trap?.refutationLine) return;
     const g = new Chess(currentLesson.fen);
@@ -475,7 +472,6 @@ export default function App() {
     }
   };
 
-  // Meisterpartie Schritt vor/zurück
   const stepMasterGame = (delta) => {
     if (!currentMasterGame) return;
     const targetIdx = Math.max(
@@ -491,14 +487,12 @@ export default function App() {
     setMasterMoveIndex(targetIdx);
   };
 
-  // PGN-Import verarbeiten
   const handleImportSubmit = () => {
     setImportError('');
     try {
       const imported = parsePgnStudyToLessons(importPgnText, importCategory);
       setCustomLessons((prev) => [...imported, ...prev]);
 
-      // Direkt zur importierten Kategorie & ersten Lektion wechseln
       const targetCatObj = allCategories.find((c) => c.id === importCategory);
       if (targetCatObj) {
         setActiveArea(targetCatObj.area);
@@ -544,7 +538,6 @@ export default function App() {
       return null;
     };
 
-    // Im Meisterpartien-Modus ausschließlich rote Pfeile
     if (activeArea === 'masters') {
       const nextMasterMove = currentMasterGame?.moves?.[masterMoveIndex];
       const redArrow = sanToArrow(nextMasterMove, '#ef4444');
@@ -552,7 +545,6 @@ export default function App() {
       return arrows;
     }
 
-    // Im Fallen-Demo-Modus roter Pfeil für die Widerlegung
     if (trapDemoActive && currentLesson?.trap?.refutationLine) {
       const nextTrapMove = currentLesson.trap.refutationLine[trapDemoStep];
       const redArrow = sanToArrow(nextTrapMove, '#ef4444');
@@ -560,7 +552,6 @@ export default function App() {
       return arrows;
     }
 
-    // Regulärer Lektionsmodus
     if (currentLesson && fen === currentLesson.fen && lessonStep === 0) {
       const mainArrow = sanToArrow(currentLesson.mainLine[0], '#22c55e');
       if (mainArrow) arrows.push(mainArrow);
@@ -580,13 +571,12 @@ export default function App() {
         '#22c55e'
       );
       if (nextArrow) arrows.push(nextArrow);
-    } else if (engineEval?.bestMove) {
-      // Türkiser Pfeil bei freier Analyse
-      const from = engineEval.bestMove.slice(0, 2);
-      const to = engineEval.bestMove.slice(2, 4);
-      if (from && to) {
-        arrows.push({ startSquare: from, endSquare: to, color: '#06b6d4' });
-      }
+    } else if (engineEval?.bestMove?.from && engineEval?.bestMove?.to) {
+      arrows.push({
+        startSquare: engineEval.bestMove.from,
+        endSquare: engineEval.bestMove.to,
+        color: '#06b6d4'
+      });
     }
 
     return arrows;
@@ -604,7 +594,6 @@ export default function App() {
     engineEval
   ]);
 
-  // Felder-Hervorhebungen (Klick-Auswahl + legale Zielfelder)
   const customSquareStyles = useMemo(() => {
     const styles = {};
     if (selectedSquare) {
@@ -645,7 +634,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* HAUPTNAVIGATION */}
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => handleAreaChange('midgame')}
@@ -691,7 +679,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* UNTERREITER-LEISTE (6 Mittelspiel oder 6 Endspiel) */}
+      {/* UNTERREITER-LEISTE */}
       {activeArea !== 'masters' && (
         <div className="border-b border-slate-800 bg-slate-900/50 px-4 py-2.5 overflow-x-auto">
           <div className="max-w-7xl mx-auto flex items-center gap-2">
@@ -723,16 +711,15 @@ export default function App() {
 
       {/* HAUPTBEREICH */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* LINKE SPALTE: SCHACHBRETT & STEUERUNG */}
+        {/* LINKE SPALTE */}
         <div className="lg:col-span-6 flex flex-col gap-3">
-          {/* Status- & Bewertungsleiste */}
           <div className="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2 text-xs">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded bg-slate-800 font-mono text-emerald-400">
-                Eval: {engineEval?.scoreText || '0.0'}
+                Eval: {engineEval?.evalText || '+0.0'}
               </span>
               <span className="text-slate-400">
-                Am Zug:{' '}
+                ({engineEval?.source || 'Offline'}) • Am Zug:{' '}
                 <strong className="text-slate-200">
                   {game.turn() === 'w' ? 'Weiß' : 'Schwarz'}
                 </strong>
@@ -750,7 +737,6 @@ export default function App() {
             </button>
           </div>
 
-          {/* Schachbrett */}
           <div className="w-full max-w-[540px] mx-auto rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl">
             <Chessboard
               options={{
@@ -765,7 +751,6 @@ export default function App() {
             />
           </div>
 
-          {/* Steuerungsbuttons */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               onClick={resetCurrentBoard}
@@ -808,7 +793,6 @@ export default function App() {
             )}
           </div>
 
-          {/* Feedback-Banner */}
           {feedbackMsg && (
             <div
               className={`p-3 rounded-xl border text-xs leading-relaxed flex items-start gap-2 ${
@@ -829,10 +813,9 @@ export default function App() {
           )}
         </div>
 
-        {/* RECHTE SPALTE: WISSENS- & TRAININGSPANEL */}
+        {/* RECHTE SPALTE */}
         <div className="lg:col-span-6 flex flex-col gap-4">
           {activeArea === 'masters' ? (
-            /* MEISTERPARTIEN-PANEL */
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-4">
               <div>
                 <h2 className="text-base font-bold text-rose-400 flex items-center gap-2">
@@ -882,9 +865,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            /* LEKTIONS- & STRATEGIE-PANEL */
             <>
-              {/* Lektions-Auswahl innerhalb des Reiters */}
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
                 <div className="text-xs font-semibold text-slate-400 mb-2 flex items-center justify-between">
                   <span>
@@ -936,7 +917,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Detail-Analyse zur gewählten Stellung */}
               {currentLesson && (
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex-1 flex flex-col gap-3">
                   <div>
@@ -945,7 +925,11 @@ export default function App() {
                         {currentLesson.rating}
                       </span>
                       <span className="text-xs text-slate-400">
-                        Zug {Math.min(lessonStep + 1, currentLesson.mainLine.length)}{' '}
+                        Zug{' '}
+                        {Math.min(
+                          lessonStep + 1,
+                          currentLesson.mainLine.length
+                        )}{' '}
                         von {currentLesson.mainLine.length}
                       </span>
                     </div>
@@ -954,7 +938,6 @@ export default function App() {
                     </h2>
                   </div>
 
-                  {/* 3 Tabs */}
                   <div className="flex gap-1.5 border-b border-slate-800 pb-2">
                     <button
                       onClick={() => setActiveTab('plan')}
@@ -991,7 +974,6 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* TAB 1: DIAGNOSE & PLAN */}
                   {activeTab === 'plan' && (
                     <div className="space-y-3 text-xs leading-relaxed">
                       <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
@@ -1025,7 +1007,6 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* TAB 2: ABTAUSCH & FALLEN */}
                   {activeTab === 'traps' && (
                     <div className="space-y-3 text-xs leading-relaxed">
                       {currentLesson.trap ? (
@@ -1101,7 +1082,6 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* TAB 3: PFEILFARBEN */}
                   {activeTab === 'arrows' && (
                     <div className="space-y-2 text-xs">
                       <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2.5">
@@ -1137,7 +1117,7 @@ export default function App() {
                           <strong className="text-cyan-300">
                             Türkiser Pfeil:
                           </strong>{' '}
-                          Live-Empfehlung der Engine bei freien Analyse-Varianten.
+                          Live-Empfehlung von Stockfish / Offline-Engine bei freien Analyse-Varianten.
                         </div>
                       </div>
                     </div>
