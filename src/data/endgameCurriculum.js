@@ -156,7 +156,7 @@ export const ENDGAME_LESSONS = [
       title: '1500-Elo-Fehler: Verfrühter Bauernzug e4?',
       explanation:
         'e4? nimmt dem eigenen König das Schlüsselfeld e4 weg, bevor der König überhaupt aus der Ecke herausgelaufen ist!',
-      refutationLine: ['e4', 'Rd8', 'Ke2', 'Kf8']
+      refutationLine: ['e4', 'Rd8', 'Kf1', 'Kf8']
     }
   },
   {
@@ -315,7 +315,7 @@ export const ENDGAME_LESSONS = [
       title: '1500-Elo-Fehler: Automatische Dame c8=D?? (Patt-Falle!)',
       explanation:
         'Nach c8=D?? spielt Schwarz Td6+! Tc6 Txc6+! Dxc6 und steht plötzlich Patt auf a1!',
-      refutationLine: ['c8=Q', 'Rd6+', 'Rc6', 'Rxc6+', 'Qxc6']
+      refutationLine: ['c8=Q', 'Rd6+', 'Kc5', 'Rc6+', 'Qxc6']
     }
   },
 

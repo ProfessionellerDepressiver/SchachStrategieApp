@@ -71,7 +71,7 @@ export const OPENING_LESSONS = [
     title: 'Damengambit Abtauschvariante → Karlsbader Struktur',
     rating: '1500–1950 Elo',
     side: 'white',
-    fen: 'rnbqkb1r/pp3ppp/4pn2/2pp4/2PP4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 0 5',
+    fen: 'rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 0 5',
     diagnosis:
       'Mit 5. cxd5 exd5 legt Weiß die zentrale Bauernstruktur fest und steuert direkt auf den Minderheitsangriff im Mittelspiel zu.',
     planSteps: [
@@ -91,11 +91,11 @@ export const OPENING_LESSONS = [
       }
     ],
     trap: {
-      move: 'dxc5',
-      title: '1500-Elo-Fehler: Sofortiges 5. dxc5?',
+      move: 'c5',
+      title: '1500-Elo-Fehler: Vorzeitiges 5. c5?',
       explanation:
-        'Nach 5. dxc5 Lxc5 entwickelt Schwarz seinen Königsläufer in einem einzigen Zug und hat null Probleme.',
-      refutationLine: ['dxc5', 'Bxc5', 'cxd5', 'exd5']
+        'Mit 5. c5? nimmt Weiß jede Spannung aus dem Zentrum und erlaubt Schwarz mit ...b6 sofort bequemes Gegenspiel am Damenflügel.',
+      refutationLine: ['c5', 'b6', 'b4', 'a5']
     }
   }
 ];

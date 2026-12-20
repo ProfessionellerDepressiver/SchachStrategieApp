@@ -272,7 +272,7 @@ export const MIDGAME_LESSONS = [
     title: 'Prophylaxe im Spanier: a4! erstickt ...b5 im Keim',
     rating: '1500–1850 Elo',
     side: 'white',
-    fen: 'r1bq1rk1/1pp1bppp/p1np1n2/4p3/B3P3/2P2N2/PP1P1PPP/RNBQR1K1 w - - 2 8',
+    fen: 'r1bq1rk1/1pp1bppp/p1np1n2/4p3/4P3/1BP2N2/PP1P1PPP/RNBQR1K1 w - - 2 8',
     diagnosis:
       'Typische Spanier-Stellung: Schwarz droht im nächsten Zug mit ...b5 und ...Lb7 Raum am Damenflügel zu gewinnen und den Druck auf e4 zu erhöhen. Prophylaxe hat Vorrang vor dem eigenen Zentrumsaufbau!',
     planSteps: [
@@ -399,7 +399,7 @@ export const MIDGAME_LESSONS = [
       title: '1500-Elo-Fehler: Tausch des besten Springers (Sxd7?)',
       explanation:
         'Mit Sxd7? Dxd7 erlöst Weiß Schwarz von seinem größten Problem (dem schlechten Läufer) und verliert seinen gesamten strategischen Vorteil!',
-      refutationLine: ['Nxd7', 'Qxd7', 'e4', 'dxe4']
+      refutationLine: ['Ne5', 'Be8', 'Nxd7', 'Qxd7']
     }
   },
 
