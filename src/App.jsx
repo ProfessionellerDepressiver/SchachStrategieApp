@@ -49,7 +49,8 @@ export default function App() {
     'endgame-transformation'
   );
   const [selectedLessonId, setSelectedLessonId] = useState('trans-queen-trade');
-  const [activeTab, setActiveTab] = useState('plan'); // 'plan' | 'traps' | 'arrows'
+  const [activeTab, setActiveTab] = useState('concept'); // 'concept' | 'plan' | 'traps' | 'arrows'
+  const [showCatGuide, setShowCatGuide] = useState(true);
 
   // Eigene importierte PGN-Lektionen (Schritt 3)
   const [customLessons, setCustomLessons] = useState(() => {
@@ -151,6 +152,11 @@ export default function App() {
       categoryLessons[0] ||
       allLessons[0],
     [categoryLessons, selectedLessonId, allLessons]
+  );
+
+  const currentCategory = useMemo(
+    () => UNIFIED_CATEGORIES.find((c) => c.id === selectedCategoryId),
+    [selectedCategoryId]
   );
 
   const currentMasterGame = useMemo(
@@ -1026,6 +1032,35 @@ export default function App() {
             </div>
           ) : (
             <>
+              {currentCategory?.categoryGuide && (
+                <div className="bg-indigo-950/35 border border-indigo-500/35 rounded-2xl p-3.5 text-xs space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-bold text-indigo-300 flex items-center gap-1.5">
+                      <BookOpen className="w-4 h-4 shrink-0" />
+                      <span>{currentCategory.categoryGuide.title}</span>
+                    </div>
+                    <button
+                      onClick={() => setShowCatGuide((s) => !s)}
+                      className="text-[11px] text-indigo-300 hover:underline shrink-0"
+                    >
+                      {showCatGuide ? 'Ausblenden' : 'Lerntext lesen'}
+                    </button>
+                  </div>
+                  {showCatGuide && (
+                    <div className="space-y-2 text-slate-200 leading-relaxed">
+                      <p>{currentCategory.categoryGuide.summary}</p>
+                      {currentCategory.categoryGuide.rules?.length > 0 && (
+                        <ul className="list-disc pl-4 space-y-1 text-indigo-200/90">
+                          {currentCategory.categoryGuide.rules.map((r, i) => (
+                            <li key={i}>{r}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
                 <div className="text-xs font-semibold text-slate-400 mb-2 flex items-center justify-between">
                   <span>
@@ -1081,10 +1116,25 @@ export default function App() {
               {currentLesson && (
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex-1 flex flex-col gap-3">
                   <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[11px] font-medium">
-                        {currentLesson.rating}
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[11px] font-medium">
+                          {currentLesson.rating}
+                        </span>
+                        {currentLesson.goalLabel && (
+                          <span
+                            className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
+                              currentLesson.goalType === 'draw'
+                                ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                                : currentLesson.goalType === 'win'
+                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                            }`}
+                          >
+                            {currentLesson.goalLabel}
+                          </span>
+                        )}
+                      </div>
                       <span className="text-xs text-slate-400">
                         Zug{' '}
                         {Math.min(
@@ -1099,7 +1149,18 @@ export default function App() {
                     </h2>
                   </div>
 
-                  <div className="flex gap-1.5 border-b border-slate-800 pb-2">
+                  <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-2">
+                    <button
+                      onClick={() => setActiveTab('concept')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
+                        activeTab === 'concept'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-800 text-slate-300'
+                      }`}
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      Konzept & Lerntext
+                    </button>
                     <button
                       onClick={() => setActiveTab('plan')}
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
@@ -1134,6 +1195,44 @@ export default function App() {
                       Pfeilfarben
                     </button>
                   </div>
+
+                  {activeTab === 'concept' && (
+                    <div className="space-y-3 text-xs leading-relaxed">
+                      {currentLesson.conceptGuide ? (
+                        <>
+                          <div className="p-3.5 rounded-xl bg-indigo-950/40 border border-indigo-500/40 space-y-2">
+                            <div className="font-bold text-indigo-300 flex items-center gap-1.5">
+                              <BookOpen className="w-4 h-4 shrink-0" />
+                              <span>{currentLesson.conceptGuide.title}</span>
+                            </div>
+                            <p className="text-slate-100 leading-relaxed">
+                              {currentLesson.conceptGuide.explanation}
+                            </p>
+                          </div>
+
+                          {currentLesson.conceptGuide.rules?.length > 0 && (
+                            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                              <div className="font-semibold text-amber-400 flex items-center gap-1.5">
+                                <Sparkles className="w-4 h-4" />
+                                Merkregeln für deine Partien
+                              </div>
+                              <ul className="list-disc pl-4 space-y-1.5 text-slate-200">
+                                {currentLesson.conceptGuide.rules.map(
+                                  (rule, idx) => (
+                                    <li key={idx}>{rule}</li>
+                                  )
+                                )}
+                              </ul>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-300">
+                          {currentLesson.diagnosis}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {activeTab === 'plan' && (
                     <div className="space-y-3 text-xs leading-relaxed">
