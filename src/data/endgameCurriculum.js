@@ -120,47 +120,40 @@ export const ENDGAME_LESSONS = [
   {
     id: 'trans-queen-trade',
     categoryId: 'endgame-transformation',
-    title: 'Abwicklung ins gewonnene Läuferendspiel (Txd8! + Dd2!)',
-    rating: '1550–1850 Elo',
+    title: 'Forcierter Damentausch ins gewonnene Bauernendspiel (De8+! + De4+!)',
+    rating: '1550–1900 Elo',
     goalType: 'win',
-    goalLabel: 'Ziel: Gewinnführung (+2.5)',
+    goalLabel: 'Ziel: Gewinnführung (+5.5)',
     side: 'white',
-    fen: '3rq1k1/pp3ppp/2p1b3/2p5/4P3/2P1B3/PP2QPPP/3R2K1 w - - 0 22',
+    fen: '6k1/6p1/5p1p/1p1q4/1P6/P3QP2/6PP/6K1 w - - 0 35',
     conceptGuide: {
-      title: 'Lernkonzept: Gegenspiel durch Schwerfigurentausch ausschalten',
+      title: 'Lernkonzept: Wann du den Damentausch taktisch erzwingen musst',
       explanation:
-        'Schwarz hat einen isolierten Doppelbauern auf c5. Solange Damen und Türme auf dem Brett sind, kann Schwarz den Bauern c5 durch Gegendrohungen auf der d-Linie verteidigen. Durch den forcierten Abtausch aller Schwerfiguren (Txd8! + Dd2!) verschwindet jedes schwarze Gegenspiel – und der Bauer c5 fällt kampflos.',
+        'Weiß hat einen gesunden Mehrbauern am Damenflügel (a3, b4 gegen b5), doch solange die Damen auf dem Brett sind, droht Schwarz ständig Dauerschach oder Gegenspiel gegen a3. Mit dem taktischen Motiv De8+! Kh7 De4+! zwingt Weiß den Damentausch auf dem gedeckten Feld e4 – das entstehende Bauernendspiel mit Freibauer e4 und Mehrbauer am Damenflügel ist zu 100 % gewonnen!',
       rules: [
-        'Erst das Gegenspiel des Gegners tauschen, DANN den schwachen Bauern einsammeln.',
-        'Gieriges Schlagen vor dem Abtausch (Lxc5?) erlaubt dem Gegner sofortigen Gegenangriff (Txd1+ und Lxa2!).'
+        'Mit einem Mehrbauern sind Damenendspiele oft schwer zu gewinnen (Dauerschach-Gefahr) – suche immer nach einem forcierten Damentausch mit Schach!',
+        'Nach De4+! Dxe4 fxe4 steht der schwarze König abgeschnitten auf h7, während Weiß sofort mit Kf2-e3-d4 ins Zentrum marschiert.'
       ]
     },
     diagnosis:
-      'Weiß steht klar besser, aber nur wenn Weiß zuerst die Türme und Damen abtauscht, bevor c5 geschlagen wird.',
+      'Weiß hat einen Mehrbauern, aber Schwarz droht Gegenspiel. Erzwinge mit De8+! und De4+! sofort das gewonnene Bauernendspiel!',
     planSteps: [
-      '1. Txd8! Dxd8 tauscht das Turmpaar.',
-      '2. Dd2! erzwingt den Damentausch auf d2.',
-      '3. Nach Dxd2 Lxd2 Kf8 Le3 ist c5 unhaltbar verloren.'
+      '1. De8+! treibt den schwarzen König nach h7.',
+      '2. De4+! erzwingt den Damentausch (e4 ist von f3 gedeckt!).',
+      '3. Nach Dxe4 fxe4 Kf2-e3-d4 ist das Bauernendspiel elementar gewonnen.'
     ],
-    pawnStructure: 'Doppelbauer c6/c5 bei Schwarz – ideales Ziel ohne Schwerfiguren.',
-    mainLine: ['Rxd8', 'Qxd8', 'Qd2', 'Qxd2', 'Bxd2', 'Kf8', 'Be3'],
-    acceptedFirstMoves: ['Rxd8'],
+    pawnStructure: 'Mehrbauer am Damenflügel + gedeckter zentraler Freibauer e4 nach fxe4.',
+    mainLine: ['Qe8+', 'Kh7', 'Qe4+', 'Qxe4', 'fxe4', 'Kg6', 'Kf2', 'Kf7', 'Ke3'],
+    acceptedFirstMoves: ['Qe8+'],
     mainLineComment:
-      'Saubere Abwicklung: Ohne Damen hat Schwarz keinerlei Gegenspiel mehr und verliert c5 sofort.',
-    alternatives: [
-      {
-        move: 'b3',
-        label: 'Vorsichtige Absicherung',
-        explanation:
-          'Sichert zwar a2, erlaubt Schwarz aber nach ...Txd1+ Dxd1 Dd7 den Kampf um die d-Linie.'
-      }
-    ],
+      'Perfekte Transformation: Durch den forcierten Damentausch hat Schwarz null Gegenspiel mehr, und der weiße König marschiert über e3-d4 zum leichten Sieg!',
+    alternatives: [],
     trap: {
-      move: 'Bxc5',
-      title: '1500-Elo-Fehler: Gieriges Lxc5? vor dem Abtausch',
+      move: 'Kf2',
+      title: '1500-Elo-Fehler: Passives Kf2? lässt die schwarze Dame eindringen!',
       explanation:
-        'Nach Lxc5? Txd1+ Dxd1 Lxa2! gewinnt Schwarz den Bauern auf a2 mit Gegenspiel zurück, statt in ein mühelos gewonnenes Endspiel abzuwickeln.',
-      refutationLine: ['Bxc5', 'Rxd1+', 'Qxd1', 'Bxa2']
+        'Verpasst Weiß den forcierten Damentausch, dringt Schwarz mit ...Da2+! sofort in die weiße Stellung ein und schlägt den wichtigen Mehrbauern auf a3 zurück.',
+      refutationLine: ['Kf2', 'Qa2+', 'Kg3', 'Qxa3']
     }
   },
   {

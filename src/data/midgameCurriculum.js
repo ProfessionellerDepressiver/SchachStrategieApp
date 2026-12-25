@@ -120,7 +120,7 @@ export const MIDGAME_LESSONS = [
     goalType: 'advantage',
     goalLabel: 'Ziel: Strategischer Vorteil (+1.0)',
     side: 'white',
-    fen: 'r1bq1rk1/pp1n1ppp/2pbpn2/8/3P4/2NBPN2/PP3PPP/R2Q1RK1 w - - 0 10',
+    fen: 'r1bq1rk1/pp1n1ppp/2pbpn2/8/3P4/2NBPN2/PP1B1PPP/R2Q1RK1 w - - 0 10',
     conceptGuide: {
       title: 'Lernkonzept: Der Karlsbader Minderheitsangriff',
       explanation:
@@ -583,7 +583,7 @@ export const MIDGAME_LESSONS = [
     goalType: 'win',
     goalLabel: 'Ziel: Mattangriff (+4.5)',
     side: 'white',
-    fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PP3PPP/R1BQ1RK1 w - - 0 9',
+    fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2PB1N2/PP3PPP/R1BQ1RK1 w - - 0 9',
     conceptGuide: {
       title: 'Lernkonzept: Wann funktioniert das „Greek Gift“ (Lxh7+)?',
       explanation:
