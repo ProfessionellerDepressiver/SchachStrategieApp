@@ -566,11 +566,11 @@ export const MIDGAME_LESSONS = [
       }
     ],
     trap: {
-      move: 'Nxd7',
-      title: '1500-Elo-Fehler: Tausch des besten Springers (Sxd7?)',
+      move: 'b3',
+      title: '1500-Elo-Fehler: Passives b3? lässt Schwarz sich mit ...c5! befreien',
       explanation:
-        'Wenn Weiß nach Se5 Le8 den starken Springer auf d7 tauscht, erlöst Weiß Schwarz von seinem größten Problem!',
-      refutationLine: ['Ne5', 'Be8', 'Nxd7', 'Qxd7']
+        'Zögert Weiß mit Se5!, befreit Schwarz seinen eingemauerten Läufer sofort durch ...c5! und gleicht das Spiel komplett aus.',
+      refutationLine: ['b3', 'c5', 'dxc5', 'Bxc5']
     }
   },
 

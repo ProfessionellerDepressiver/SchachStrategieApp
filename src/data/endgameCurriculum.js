@@ -426,40 +426,40 @@ export const ENDGAME_LESSONS = [
   {
     id: 'tact-saavedra',
     categoryId: 'endgame-tactics',
-    title: 'Die Saavedra-Studie: Unterverwandlung c8=T! gegen Patt-Falle',
+    title: 'Die echte Saavedra-Studie (1895): Zickzack + Unterverwandlung c8=T!',
     rating: '1700–2200 Elo',
     goalType: 'win',
     goalLabel: 'Ziel: Gewinnführung (+5.0)',
     side: 'white',
-    fen: '8/2P5/1K6/3r4/8/8/8/k7 w - - 0 1',
+    fen: '8/8/1KP5/3r4/8/8/8/k7 w - - 0 1',
     conceptGuide: {
-      title: 'Lernkonzept: Unterverwandlung zur Vermeidung von Patt',
+      title: 'Lernkonzept: Die originale Saavedra-Studie (1895)',
       explanation:
-        'Diese berühmte Studie von Fernando Saavedra (1895) zeigt, warum man niemals blind in eine Dame verwandeln darf! Nach c8=D?? opfert Schwarz seinen Turm auf d6 und c6 und steht Patt. Nur die Unterverwandlung in einen Turm (c8=T!) vermeidet das Patt und gewinnt durch den Zickzack-Königsmarsch nach c2.',
+        'Dies ist die echte, berühmteste Endspiel-Studie der Schachgeschichte! Weiß zieht 1. c7 und läuft im Zickzack (Kb5-b4-b3-c2!) herunter. Auf 5... Td4! folgt der Clou: Verwandelt Weiß in eine Dame (6. c8=D??), opfert Schwarz mit 6... Tc4+! 7. Dxc4 und steht exakt PATT auf a1! Nur die Unterverwandlung 6. c8=T! droht Ta8# und gewinnt nach 6... Ta4 7. Kb3!',
       rules: [
-        'Prüfe vor jeder Umwandlung: Hat der Gegner ein Verzweiflungs-Opfer für Patt?',
-        'Mit c8=T! drohst du auf c2 gleichzeitig Ta8# (Matt) und greifst den Turm d3 an.'
+        'Laufe gegen Turmschachs im Zickzack auf den Turm zu (Kb5-b4-b3-c2), um die Schachs abzuschütteln.',
+        'Im 6. Zug UNBEDINGT im Umwandlungs-Menü den Turm (c8=T!) wählen – c8=D?? ist echtes Patt!'
       ]
     },
     diagnosis:
-      'Nutze das neue Umwandlungs-Menü und wähle bei c8 den TURM (c8=T!) statt der Dame!',
+      'Original-Stellung von Fernando Saavedra (1895): Starte mit 1. c7!, laufe im Zickzack nach c2 und wähle im 6. Zug die Unterverwandlung c8=T!',
     planSteps: [
-      '1. c8=T! (vermeidet die Patt-Falle auf c6).',
-      '2. Den weißen König im Zickzack nach c2 führen (Kb5-b4-b3-c2!).',
-      '3. Auf c2 greift der König den Turm d3 an und droht gleichzeitig Ta8#!'
+      '1. c7! Td6+ 2. Kb5 Td5+ 3. Kb4 Td4+ 4. Kb3 Td3+ 5. Kc2 Td4!',
+      '2. 6. c8=T!! (c8=D?? wäre nach 6... Tc4+! 7. Dxc4 echtes Patt!).',
+      '3. Auf 6... Ta4 folgt 7. Kb3! (droht Ta8# und greift Ta4 an).'
     ],
-    pawnStructure: 'Klassische Endspiel-Studie (Fernando Saavedra, 1895).',
-    mainLine: ['c8=R', 'Rd6+', 'Kb5', 'Rd5+', 'Kb4', 'Rd4+', 'Kb3', 'Rd3+', 'Kc2', 'Rd4', 'Kc3', 'Ra4', 'Kb3'],
-    acceptedFirstMoves: ['c8=R'],
+    pawnStructure: 'Original-Studie von Fernando Saavedra (1895).',
+    mainLine: ['c7', 'Rd6+', 'Kb5', 'Rd5+', 'Kb4', 'Rd4+', 'Kb3', 'Rd3+', 'Kc2', 'Rd4', 'c8=R', 'Ra4', 'Kb3'],
+    acceptedFirstMoves: ['c7'],
     mainLineComment:
-      'Geniale Taktik: Auf c2 droht Weiß Ta8# und gewinnt gleichzeitig den Turm!',
+      'Meisterwerk! Auf 7. Kb3! droht Weiß gleichzeitig Ta8# und greift den Turm auf a4 an – Schwarz ist chancenlos!',
     alternatives: [],
     trap: {
-      move: 'c8=Q',
-      title: '1500-Elo-Fehler: Automatische Dame c8=D?? (Patt-Falle!)',
+      move: 'Kc7',
+      title: '1500-Elo-Fehler: Falscher Königszug Kc7? vor c7!',
       explanation:
-        'Nach c8=D?? spielt Schwarz Td6+! Kc5 Tc6+! Dxc6 und steht plötzlich Patt auf a1!',
-      refutationLine: ['c8=Q', 'Rd6+', 'Kc5', 'Rc6+', 'Qxc6']
+        'Zieht Weiß zuerst Kc7?, schneidet Schwarz den Bauern mit ...Tc5! sofort ab und hält mühelos Remis. (Und im 6. Zug verliert c8=D?? den Sieg durch 6... Tc4+! 7. Dxc4 = Patt!)',
+      refutationLine: ['Kc7', 'Rc5', 'Kd6', 'Rc1']
     }
   },
 

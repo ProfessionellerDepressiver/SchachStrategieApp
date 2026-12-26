@@ -39,6 +39,7 @@ import {
 } from './data/unifiedCurriculum';
 import { StockfishManager } from './engine/offlineEngine';
 import { parsePgnStudyToLessons } from './utils/pgnImporter';
+import { CHESS_BOOK_CHAPTERS } from './data/chessBookTheory';
 
 const STORAGE_KEY_CUSTOM_LESSONS = 'schach_strategie_custom_lessons_v1';
 
@@ -51,6 +52,21 @@ export default function App() {
   const [selectedLessonId, setSelectedLessonId] = useState('trans-queen-trade');
   const [activeTab, setActiveTab] = useState('concept'); // 'concept' | 'plan' | 'traps' | 'arrows'
   const [showCatGuide, setShowCatGuide] = useState(true);
+
+  // Buch-Theorie (Interaktives Lehrbuch im Forward-Chess-Stil)
+  const [selectedChapterId, setSelectedChapterId] = useState(
+    CHESS_BOOK_CHAPTERS[0]?.id || 'ch-1-imbalances'
+  );
+  const [activeBookDiagram, setActiveBookDiagram] = useState(null);
+  const [bookMoveIdx, setBookMoveIdx] = useState(0);
+  const [readChapters, setReadChapters] = useState(() => {
+    try {
+      const saved = localStorage.getItem('schach_book_read_chapters_v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
 
   // Eigene importierte PGN-Lektionen (Schritt 3)
   const [customLessons, setCustomLessons] = useState(() => {
@@ -159,6 +175,71 @@ export default function App() {
     [selectedCategoryId]
   );
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'schach_book_read_chapters_v1',
+        JSON.stringify(readChapters)
+      );
+    } catch {
+      // Ignorieren
+    }
+  }, [readChapters]);
+
+  const currentBookChapter = useMemo(
+    () =>
+      CHESS_BOOK_CHAPTERS.find((ch) => ch.id === selectedChapterId) ||
+      CHESS_BOOK_CHAPTERS[0],
+    [selectedChapterId]
+  );
+
+  // Lädt ein Diagramm aus dem Buch direkt aufs Brett (Forward-Chess-Funktion)
+  const jumpToBookMove = (diagram, targetMoveIndex) => {
+    if (!diagram) return;
+    const g = new Chess();
+    try {
+      g.load(diagram.fen);
+    } catch {
+      g.reset();
+    }
+    const hist = [];
+    const safeIdx = Math.max(0, Math.min(diagram.moves.length, targetMoveIndex));
+    for (let i = 0; i < safeIdx; i++) {
+      const m = g.move(diagram.moves[i]);
+      if (m) hist.push(m.san);
+    }
+    setActiveBookDiagram(diagram);
+    setBookMoveIdx(safeIdx);
+    setGame(g);
+    setFen(g.fen());
+    setMoveHistory(hist);
+    setBoardOrientation(g.turn() === 'b' && safeIdx === 0 ? 'black' : 'white');
+    setSelectedSquare(null);
+    setLegalTargets([]);
+    setFeedbackMsg({
+      type: 'info',
+      text:
+        safeIdx === 0
+          ? `Diagramm geladen: ${diagram.title}`
+          : `Buch-Stellung nach Zug ${safeIdx} (${hist[hist.length - 1]}) – du kannst jetzt frei mit Stockfish weiteranalysieren!`
+    });
+  };
+
+  // Beim Kapitelwechsel automatisch das erste Diagramm des Kapitels aufs Brett laden
+  useEffect(() => {
+    if (activeArea !== 'book' || !currentBookChapter) return;
+    const firstDiagSection = currentBookChapter.sections.find((s) => s.diagram);
+    if (firstDiagSection?.diagram) {
+      jumpToBookMove(firstDiagSection.diagram, 0);
+    }
+  }, [activeArea, currentBookChapter]);
+
+  const toggleChapterRead = (chId) => {
+    setReadChapters((prev) =>
+      prev.includes(chId) ? prev.filter((id) => id !== chId) : [...prev, chId]
+    );
+  };
+
   const currentMasterGame = useMemo(
     () =>
       UNIFIED_MASTER_GAMES.find((g) => g.id === selectedMasterGameId) ||
@@ -196,7 +277,7 @@ export default function App() {
 
   // Lektion laden
   useEffect(() => {
-    if (activeArea === 'masters' || !currentLesson) return;
+    if (activeArea === 'masters' || activeArea === 'book' || !currentLesson) return;
 
     const newGame = new Chess();
     try {
@@ -327,6 +408,21 @@ export default function App() {
         playMoveSound(Boolean(moveObj.captured));
         return true;
       }
+    }
+
+    // 2B. BUCH-THEORIE-MODUS (Freies Ausprobieren mit Stockfish-Analyse)
+    if (activeArea === 'book') {
+      setGame(tempGame);
+      setFen(tempGame.fen());
+      setMoveHistory((prev) => [...prev, moveObj.san]);
+      setSelectedSquare(null);
+      setLegalTargets([]);
+      playMoveSound(Boolean(moveObj.captured));
+      setFeedbackMsg({
+        type: 'info',
+        text: `Freie Analyse im Buch-Modus (${moveObj.san}). Stockfish zeigt dir die Live-Bewertung.`
+      });
+      return true;
     }
 
     // 3. REGULÄRE LEKTION
@@ -628,6 +724,21 @@ export default function App() {
       return arrows;
     }
 
+    if (activeArea === 'book') {
+      if (activeBookDiagram && bookMoveIdx < activeBookDiagram.moves.length) {
+        const nextBookMove = activeBookDiagram.moves[bookMoveIdx];
+        const bookArrow = sanToArrow(nextBookMove, '#818cf8');
+        if (bookArrow) arrows.push(bookArrow);
+      } else if (engineEval?.bestMove?.from && engineEval?.bestMove?.to) {
+        arrows.push({
+          startSquare: engineEval.bestMove.from,
+          endSquare: engineEval.bestMove.to,
+          color: '#06b6d4'
+        });
+      }
+      return arrows;
+    }
+
     // Im Prüfungs-Modus erst Pfeile zeigen, wenn Tipp angefordert wurde
     if (examMode && !hintRevealed) {
       return [];
@@ -756,6 +867,17 @@ export default function App() {
               Endspiel (6)
             </button>
             <button
+              onClick={() => setActiveArea('book')}
+              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5 transition ${
+                activeArea === 'book'
+                  ? 'bg-indigo-600 text-white font-bold shadow'
+                  : 'bg-slate-800 text-indigo-300 hover:bg-slate-700'
+              }`}
+            >
+              <BookOpen className="w-4 h-4" />
+              Buch-Theorie (8)
+            </button>
+            <button
               onClick={() => handleAreaChange('masters')}
               className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${
                 activeArea === 'masters'
@@ -780,7 +902,7 @@ export default function App() {
       </header>
 
       {/* UNTERREITER-LEISTE */}
-      {activeArea !== 'masters' && (
+      {activeArea !== 'masters' && activeArea !== 'book' && (
         <div className="border-b border-slate-800 bg-slate-900/50 px-4 py-2.5 overflow-x-auto">
           <div className="max-w-7xl mx-auto flex items-center gap-2">
             {areaCategories.map((cat) => {
@@ -829,7 +951,7 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-1.5">
-                {activeArea !== 'masters' && (
+                {activeArea !== 'masters' && activeArea !== 'book' && (
                   <button
                     onClick={() => {
                       setExamMode((m) => !m);
@@ -981,7 +1103,168 @@ export default function App() {
 
         {/* RECHTE SPALTE */}
         <div className="lg:col-span-6 flex flex-col gap-4">
-          {activeArea === 'masters' ? (
+          {activeArea === 'book' ? (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-4">
+              {/* Buch-Kopfzeile & Fortschritt */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-indigo-300 flex items-center gap-2">
+                    <BookOpen className="w-5 h-5" />
+                    Interaktives Schach-Lehrbuch (Forward-Chess-Stil)
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Lies die Theorie wie in einem echten Buch – klicke auf jeden Zug im Text, um ihn live auf dem Brett zu sehen!
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold">
+                  {readChapters.length} / {CHESS_BOOK_CHAPTERS.length} Kapitel gelesen
+                </span>
+              </div>
+
+              {/* Kapitel-Auswahl */}
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {CHESS_BOOK_CHAPTERS.map((ch) => {
+                  const isSel = ch.id === currentBookChapter.id;
+                  const isRead = readChapters.includes(ch.id);
+                  return (
+                    <button
+                      key={ch.id}
+                      onClick={() => setSelectedChapterId(ch.id)}
+                      className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium border transition flex items-center gap-1.5 ${
+                        isSel
+                          ? 'bg-indigo-600 border-indigo-400 text-white shadow'
+                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <span>Kap. {ch.number}</span>
+                      {isRead && (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Aktuelles Buch-Kapitel */}
+              {currentBookChapter && (
+                <div className="space-y-4 max-h-[640px] overflow-y-auto pr-1 text-xs leading-relaxed">
+                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-semibold text-[11px]">
+                        Kapitel {currentBookChapter.number} • {currentBookChapter.area}
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        {currentBookChapter.authors} • Lesezeit: {currentBookChapter.readingTime}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-extrabold text-white">
+                      {currentBookChapter.title}
+                    </h3>
+                    <p className="text-slate-200 leading-relaxed">
+                      {currentBookChapter.intro}
+                    </p>
+                  </div>
+
+                  {currentBookChapter.sections.map((sec, sIdx) => (
+                    <div
+                      key={sIdx}
+                      className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3"
+                    >
+                      <h4 className="text-sm font-bold text-amber-300">
+                        {sec.heading}
+                      </h4>
+                      <p className="text-slate-200 leading-relaxed">
+                        {sec.body}
+                      </p>
+
+                      {sec.keyTakeaway && (
+                        <div className="p-3 rounded-xl bg-emerald-950/35 border border-emerald-500/40 text-emerald-200 flex items-start gap-2">
+                          <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                          <span>
+                            <strong>Merksatz:</strong> {sec.keyTakeaway}
+                          </span>
+                        </div>
+                      )}
+
+                      {sec.diagram && (
+                        <div className="p-3.5 rounded-xl bg-indigo-950/30 border border-indigo-500/40 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold text-indigo-300">
+                              {sec.diagram.title}
+                            </span>
+                            <button
+                              onClick={() => jumpToBookMove(sec.diagram, 0)}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1"
+                            >
+                              <Play className="w-3 h-3" />
+                              Auf Brett laden
+                            </button>
+                          </div>
+
+                          {/* Klickbare Züge direkt im Buchtext! */}
+                          <div className="flex flex-wrap gap-1.5">
+                            {sec.diagram.moves.map((mv, mIdx) => {
+                              const isActiveMove =
+                                activeBookDiagram?.title === sec.diagram.title &&
+                                bookMoveIdx === mIdx + 1;
+                              return (
+                                <button
+                                  key={mIdx}
+                                  onClick={() =>
+                                    jumpToBookMove(sec.diagram, mIdx + 1)
+                                  }
+                                  className={`px-2 py-1 rounded-md font-mono text-xs transition ${
+                                    isActiveMove
+                                      ? 'bg-indigo-500 text-white font-bold shadow'
+                                      : 'bg-slate-900 hover:bg-slate-800 text-indigo-200 border border-slate-700'
+                                  }`}
+                                >
+                                  {mIdx % 2 === 0
+                                    ? `${Math.floor(mIdx / 2) + 1}. `
+                                    : ''}
+                                  {mv}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <p className="text-[11px] text-slate-300">
+                            {sec.diagram.caption}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
+                  {/* Kapitel-Checkliste & Gelesen-Button */}
+                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+                    <div className="font-bold text-emerald-400">
+                      Checkliste für deine nächste Partie:
+                    </div>
+                    <ul className="list-disc pl-4 space-y-1 text-slate-200">
+                      {currentBookChapter.checklist.map((item, i) => (
+                        <li key={i}>{item}</li>
+                      ))}
+                    </ul>
+                    <div className="pt-2 flex justify-end">
+                      <button
+                        onClick={() => toggleChapterRead(currentBookChapter.id)}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                          readChapters.includes(currentBookChapter.id)
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        {readChapters.includes(currentBookChapter.id)
+                          ? 'Kapitel abgeschlossen'
+                          : 'Als gelesen markieren'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : activeArea === 'masters' ? (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-4">
               <div>
                 <h2 className="text-base font-bold text-rose-400 flex items-center gap-2">
