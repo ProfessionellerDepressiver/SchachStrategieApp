@@ -1,0 +1,1 @@
+﻿- [ ] Füge am Ende der README.md die Zeile "Testlauf erfolgreich" hinzu
