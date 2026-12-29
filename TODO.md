@@ -1,4 +1,30 @@
-﻿- [ ] Füge am Ende der README.md die Zeile "Testlauf erfolgreich" hinzu
-- [ ] Recherchiere im Internet nach bewährten pädagogischen Konzepten für Schach-Mittelspiel- und Endspieltraining und speichere die wichtigsten Erkenntnisse strukturiert in einer neuen Datei `RECHERCHE.md` ab.
-- [ ] Analysiere den aktuellen Aufbau, die Inhalte und (falls vorhanden) `RECHERCHE.md`. Schreibe 3 konkrete Vorschläge zur Verbesserung von Struktur, Inhalt und pädagogischem Wert in eine Datei `IDEEN.md` und setze den kleinsten, risikoärmsten Vorschlag direkt im Code um.
-- [ ] Prüfe den Code im `src`-Ordner auf Performance-Engpässe, doppelten Code oder ungenutzte Imports. Optimiere gezielt 1 bis 2 Dateien für bessere Lesbarkeit und Leistung, ohne das Verhalten der App zu verändern.
+﻿# AI-Nachtschicht Aufgaben – SchachMaster (SchachStrategieApp)
+
+## Verbindliche Regeln für jeden Durchlauf
+- Bearbeite pro Durchlauf genau EINEN offenen `- [ ]` Punkt und hake ihn am Ende als `- [x]` ab.
+- Zerstöre NICHT das Lazy-Loading (`src/openings/` und `src/data/openingBookIndex.js` dürfen NICHT statisch in `src/App.jsx` importiert werden).
+- Füge KEIN `background-attachment: fixed` und KEIN `backdrop-blur` auf Sticky-Header/Toolbars hinzu (Mobile-Performance).
+- Prüfe JEDE neue FEN und JEDEN neuen Zug mit `chess.js` (gültige Stellung, richtige Zugfarbe, 100 % legale Züge).
+- Führe vor dem Commit zwingend `npm run build` und `npm run lint` (sowie `npm run verify:chess`, sobald vorhanden) aus – committe nur bei 0 Fehlern.
+
+---
+
+## Aufgabenliste
+
+- [ ] **1. Automatisches Schach-Prüfskript anlegen (`scripts/verify-chess-data.mjs`):** Erstelle ein leichtgewichtiges Node-Skript (mit dem bereits installierten `chess.js`), das alle Daten-Dateien prüft: `src/data/sparringEndgames.js`, `src/data/strategyQuizzes.js`, `src/data/drillsAndSolitaire.js`, `src/data/chessBookTheory.js`, `src/openings/data/theoryData.js` und `src/openings/data/drillPacks.js`. Prüfe gültige FENs, Zugrecht (`side` vs. FEN), 100 % legale Züge, gültige `relatedOpeningPackId`/`openingPackId`-Verweise sowie die exakten `staticCounts` in `drillPacks.js`. Registriere es in `package.json` als `"verify:chess": "node scripts/verify-chess-data.mjs"` und führe es erfolgreich aus.
+
+- [ ] **2. Performance & Architektur – `src/App.jsx` verschlanken:** `src/App.jsx` ist über 2.500 Zeilen lang. Lagere die linke Brett-Spalte (Eval-Balken, Top-3-Multi-PV-Leiste, Blunder-Wächter-Banner, `<Chessboard>`, Zugliste und Steuerungsbuttons) in eine saubere, mit `React.memo` gekapselte Komponente `src/components/StrategyBoardColumn.jsx` aus. Alle bestehenden Funktionen, Pfeile, Tastatur-Shortcuts, Promotion-Picker und `strategyBoardOptions`-Memoisierung müssen unverändert weiterlaufen.
+
+- [ ] **3. Plan-Quizzes erweitern (+6 neue Aufgaben für 1700–2100 Elo):** Ergänze in `src/data/strategyQuizzes.js` genau 6 neue, praxisrelevante Aufgaben (mindestens 3 davon aus Schwarz-Sicht, Themen z. B. Minderheitsangriff abwehren, Isolani-Endspiel, Bauernhebel in geschlossenen Zentren, Turmaktivität im Endspiel). Jede Aufgabe im exakt selben Format inkl. `eloPack`, `squares`-Markierungen für den Brett-Tipp, `acceptedMoves`, `bestMove` und passender `relatedOpeningPackId` (nur IDs verwenden, die in `drillPacks.js` existieren). Alle Stellungen und Züge gegen `chess.js` verifizieren.
+
+- [ ] **4. Endspiel-Sparring ausbauen (+4 neue Praxis-Endspiele):** Ergänze in `src/data/sparringEndgames.js` genau 4 neue, objektiv geprüfte Stellungen (1× Springer vs. schlechter Läufer als Gewinn, 1× Turmendspiel mit abgeschnittenem König als Gewinn, 1× Festung mit ungleichfarbigen Läufern + Türmen als Remis-Rettung, 1× Mittelspiel-Vorteilsverwertung aus Schwarz-Sicht). Achte streng darauf, dass kein hängender Figurengewinns-Patzer im 1. Zug vorliegt und `hintMove` sowie `side` 100 % zur FEN passen.
+
+- [ ] **5. Blunder-Preventer & Solitaire Chess erweitern:** Ergänze in `src/data/drillsAndSolitaire.js` genau 6 neue `BLUNDER_PREVENTER_DRILLS` (mit klarer, lehrreicher 1500–1900-Elo-Falle zwischen Option A und Option B) sowie 2 neue klassische Meisterpartien in `SOLITAIRE_GAMES` (z. B. von Michail Tal, Alexander Aljechin oder Magnus Carlsen – keine Duplikate zu den bereits 10 enthaltenen Partien), startend ab einem kritischen Mittelspiel-/Endspiel-Moment mit kommentierten Schlüsselmomenten (`notes`).
+
+- [ ] **6. Neues Lehrbuch-Kapitel 10 („Turmendspiele in der Praxis“):** Ergänze in `src/data/chessBookTheory.js` Kapitel 10 mit Fokus auf die häufigsten praktischen Turmendspiel-Regeln (Turm hinter Freibauern, abgeschnittener König, aktive Verteidigung, 7. Reihe). Enthält 2 Abschnitte mit mindestens 2 verifizierten Muster-Diagrammen, 1 typisches `mistakeDiagram` (1500er-Fehler), `practiceLinks` zu passenden Quiz-/Sparring-/Eröffnungs-Bereichen und eine 3-Punkte-Checkliste.
+
+- [ ] **7. Fehlende Eröffnung als neues Abfrage-Paket ergänzen (Weiß-Repertoire gegen Caro-Kann ODER Aljechin-Verteidigung für Schwarz):** Prüfe zuerst `src/openings/data/drillPacks.js`, welche Eröffnung wirklich noch fehlt (Caro-Kann, Französisch und Nimzo/Damenindisch für Schwarz existieren bereits!). Füge genau EINE wirklich fehlende, praxisrelevante Eröffnung (z. B. `caro-kann-advance-white` oder `alekhine-black`) mit mindestens 18 sauber geprüften, regelkonformen Haupt-, Neben- und Fallen-Varianten im exakt selben kompakten `RAW_DRILL_PACKS`-Format hinzu, berechne `staticCounts` exakt und ergänze die zugehörigen Einträge in `src/openings/data/theoryData.js` (inkl. `findMatchingDrillPackId`-Zuordnung).
+
+- [ ] **8. Mobile-UX & Barrierefreiheit gezielt polieren:** Analysiere die Darstellung auf kleinen Handy-Bildschirmen (360–430 px Breite) in `src/App.jsx`, `src/components/OwnGamesPanel.jsx` und `src/openings/components/OpeningDrillView.jsx`. Verbessere an 2–3 konkreten Stellen Abstände, Tippflächen (mind. 40 px Höhe für wichtige Buttons), horizontale Scroll-Hinweise in der Header-Navigation und Lesbarkeit der Zugliste/Evaluations-Badges – ohne bestehende Buttons zu entfernen oder Performance-Bremsen einzubauen.
+
+- [ ] **9. Eröffnungsbuch-Index-Generator für künftige Updates (`scripts/rebuild-opening-index.mjs`):** Erstelle ein kleines Build-Hilfsskript, das aus `src/openings/data/theoryData.js` und `src/openings/data/drillPacks.js` automatisch die vorberechnete Datei `src/data/openingBookIndex.js` (mit exakt demselben 64-Bit-Double-Hash wie in `src/utils/openingBookMatcher.js`) neu erzeugen kann, damit neu hinzugefügte Eröffnungen aus Punkt 7 sofort auch im Analysebrett unter „Eigene Partien“ als echte Buchzüge erkannt werden. Führe das Skript aus und prüfe, dass Startstellung, 1.e4 c5 und Najdorf sauber gefunden werden.

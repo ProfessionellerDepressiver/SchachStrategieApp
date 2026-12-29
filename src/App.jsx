@@ -20,6 +20,14 @@ import {
   Palette,
   Compass,
   Download,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Play,
+  Pause,
+  Maximize2,
+  Minimize2,
   X
 } from 'lucide-react';
 import { SPARRING_ENDGAMES } from './data/sparringEndgames';
@@ -216,6 +224,8 @@ export default function App() {
   );
   const [activeBookDiagram, setActiveBookDiagram] = useState(null);
   const [bookMoveIdx, setBookMoveIdx] = useState(0);
+  const [bookAutoPlay, setBookAutoPlay] = useState(false);
+  const [bookCompactBoard, setBookCompactBoard] = useState(true);
   const [readChapters, setReadChapters] = useState(() => readMigratedJson(LS_BOOK_READ, []));
 
   // --- EIGENE PARTIEN + USERNAME IMPORT + ARCHIV + PGN ---
@@ -442,6 +452,7 @@ export default function App() {
     if (nextMode !== mode) {
       setFreePlayMode(false);
       setPendingPromotion(null);
+      setBookAutoPlay(false);
       if (nextMode === 'openings' && deepScanProgress) {
         deepScanCancelRef.current = true;
         stockfishRef.current?.endBatchMode();
@@ -609,22 +620,41 @@ export default function App() {
     return () => clearTimeout(t);
   }, [mode, drillSubMode, bpTimerOn, bpAnswered, bpTimeLeft]);
 
-  // Tastatur-Navigation im Analysebrett
+  // Buch Auto-Abspielen (1 Zug pro Sekunde)
   useEffect(() => {
-    if (mode !== 'pgn' || pgnSubTab !== 'analysis' || !gameReview?.timeline?.length) return;
+    if (!bookAutoPlay || mode !== 'book' || !activeBookDiagram) return undefined;
+    if (bookMoveIdx >= (activeBookDiagram.moves?.length || 0)) {
+      setBookAutoPlay(false);
+      return undefined;
+    }
+    const t = setTimeout(() => {
+      jumpToBookMove(activeBookDiagram, bookMoveIdx + 1, true);
+    }, 950);
+    return () => clearTimeout(t);
+  }, [bookAutoPlay, mode, activeBookDiagram, bookMoveIdx]);
+
+  // Tastatur-Navigation im Analysebrett UND im Buch-Reiter (← / →)
+  useEffect(() => {
+    const isPgnAnalysis =
+      mode === 'pgn' && pgnSubTab === 'analysis' && gameReview?.timeline?.length;
+    const isBookNav = mode === 'book' && activeBookDiagram?.moves?.length;
+    if (!isPgnAnalysis && !isBookNav) return undefined;
+
     const onKeyDown = (e) => {
       if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        jumpToReviewPly((activeReviewPly || 0) + 1);
+        if (isPgnAnalysis) jumpToReviewPly((activeReviewPly || 0) + 1);
+        else if (isBookNav) jumpToBookMove(activeBookDiagram, bookMoveIdx + 1);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        jumpToReviewPly((activeReviewPly || 0) - 1);
+        if (isPgnAnalysis) jumpToReviewPly((activeReviewPly || 0) - 1);
+        else if (isBookNav) jumpToBookMove(activeBookDiagram, bookMoveIdx - 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mode, pgnSubTab, gameReview, activeReviewPly]);
+  }, [mode, pgnSubTab, gameReview, activeReviewPly, activeBookDiagram, bookMoveIdx]);
 
   // SRS Hilfsfunktion (echte Leitner-Zeitintervalle!)
   const isQuizDue = (qid) => {
@@ -749,13 +779,21 @@ export default function App() {
     }
   }, [mode, currentSparring]);
 
-  // Bei Filterwechsel im Plan-Quiz automatisch auf erste passende Aufgabe springen
+  // Bei Gruppenwechsel im Sparring automatisch auf erste passende Stellung springen
   useEffect(() => {
-    if (mode !== 'quiz' || filteredQuizzes.length === 0) return;
+    if (mode !== 'sparring' || customSparring || filteredSparrings.length === 0) return;
+    if (!filteredSparrings.some((s) => s.id === selectedSparringId)) {
+      setSelectedSparringId(filteredSparrings[0].id);
+    }
+  }, [mode, customSparring, filteredSparrings, selectedSparringId]);
+
+  // Bei Filterwechsel im Plan-Quiz auf erste passende Aufgabe springen (NICHT wenn gerade gelöst, damit Erklärungen lesbar bleiben!)
+  useEffect(() => {
+    if (mode !== 'quiz' || quizPhase === 'done' || filteredQuizzes.length === 0) return;
     if (!filteredQuizzes.some((q) => q.id === selectedQuizId)) {
       setSelectedQuizId(filteredQuizzes[0].id);
     }
-  }, [mode, filteredQuizzes, selectedQuizId]);
+  }, [mode, quizPhase, filteredQuizzes, selectedQuizId]);
 
   useEffect(() => {
     if (mode === 'quiz' && currentQuiz) {
@@ -1025,6 +1063,8 @@ export default function App() {
     setFen(restoredFen);
     setFenHistory((prev) => prev.slice(0, targetIdx + 1));
     setMoveHistory((prev) => prev.slice(0, targetIdx));
+    setUserMovesCount((c) => Math.max(0, c - 1));
+    setSmartWinStreak(0);
     setSelectedSquare(null);
     setLegalTargets([]);
     setFeedback({ type: 'info', text: 'Zug zurückgenommen – versuche einen besseren Zug!' });
@@ -1095,8 +1135,9 @@ export default function App() {
   };
 
   // --- BUCH ---
-  const jumpToBookMove = (diagram, targetIdx) => {
+  const jumpToBookMove = (diagram, targetIdx, fromAutoPlay = false) => {
     if (!diagram) return;
+    if (!fromAutoPlay) setBookAutoPlay(false);
     const g = new Chess();
     try { g.load(diagram.fen); } catch { g.reset(); }
     const hist = [];
@@ -1115,6 +1156,7 @@ export default function App() {
     setSelectedSquare(null);
     setLegalTargets([]);
     setFeedback(null);
+    if (safeIdx > 0) playMoveSound(false);
   };
 
   // --- ANALYSEBRETT ---
@@ -1556,7 +1598,14 @@ export default function App() {
       }
     }
 
-    // Freie Analyse (Dashboard / Buch)
+    // Freie Analyse (Dashboard / Buch – im Buch rückt der Diagramm-Zähler mit vor, falls der Buchzug gezogen wird!)
+    if (mode === 'book' && activeBookDiagram) {
+      setBookAutoPlay(false);
+      const expectedBookSan = activeBookDiagram.moves?.[bookMoveIdx];
+      if (expectedBookSan && mv.san === expectedBookSan) {
+        setBookMoveIdx((idx) => idx + 1);
+      }
+    }
     setGame(temp);
     setFen(temp.fen());
     setFenHistory((prev) => [...prev, temp.fen()]);
@@ -1977,9 +2026,22 @@ export default function App() {
           />
         </Suspense>
       ) : (
-      <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* LINKE SPALTE: HOLZ-BRETT & MULTI-PV ENGINE */}
-        <div className="lg:col-span-6 flex flex-col gap-3">
+      <main
+        className={`flex-1 max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 ${
+          mode === 'book'
+            ? 'p-2.5 sm:p-4 gap-3 lg:gap-4 items-start'
+            : 'p-3 sm:p-4 gap-5'
+        }`}
+      >
+        {/* LINKE SPALTE: HOLZ-BRETT & MULTI-PV ENGINE (im Buch-Reiter kompakt & sticky, damit Text direkt darunter/daneben mitläuft!) */}
+        <div
+          className={
+            mode === 'book'
+              ? 'lg:col-span-5 flex flex-col gap-2 sticky top-[52px] sm:top-[58px] lg:top-[66px] z-20 bg-[#0e0b09]/98 lg:bg-transparent pt-1 pb-2 lg:py-0 -mx-2.5 px-2.5 sm:-mx-4 sm:px-4 lg:mx-0 lg:px-0 border-b border-amber-900/30 lg:border-b-0 shadow-[0_8px_20px_rgba(0,0,0,0.55)] lg:shadow-none'
+              : 'lg:col-span-6 flex flex-col gap-3'
+          }
+        >
+          {mode !== 'book' && (
           <div className="salon-card rounded-2xl p-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
@@ -2054,6 +2116,8 @@ export default function App() {
             )}
           </div>
 
+          )}
+
           {/* BLUNDER-WÄCHTER */}
           {blunderAlert && (
             <div className="p-3.5 rounded-xl bg-rose-950/85 border-2 border-rose-500 text-rose-100 text-xs space-y-2 shadow-lg">
@@ -2079,7 +2143,13 @@ export default function App() {
 
           {/* HOLZ-SCHACHBRETT */}
           <div
-            className="w-full max-w-[552px] mx-auto wood-board-outer"
+            className={`w-full mx-auto wood-board-outer ${
+              mode === 'book'
+                ? bookCompactBoard
+                  ? 'max-w-[268px] sm:max-w-[320px] lg:max-w-[440px] !p-1.5 sm:!p-2'
+                  : 'max-w-[460px] !p-2'
+                : 'max-w-[552px]'
+            }`}
             style={themeObj.frameStyle}
           >
             <div className="wood-board-inner">
@@ -2087,8 +2157,121 @@ export default function App() {
             </div>
           </div>
 
-          {/* ZUGLISTE */}
-          {moveHistory.length > 0 && (
+          {/* BUCH-REITER: Ultrakompakte Nachspiel-Steuerung direkt unter dem Brett */}
+          {mode === 'book' && (
+            <div className="w-full max-w-[440px] mx-auto flex flex-wrap items-center justify-between gap-1.5 bg-stone-950/90 border border-stone-800 rounded-xl px-2 py-1.5 text-xs">
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => activeBookDiagram && jumpToBookMove(activeBookDiagram, 0)}
+                  disabled={!activeBookDiagram || bookMoveIdx <= 0}
+                  className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 disabled:opacity-35 text-stone-200 cursor-pointer"
+                  title="Zum Anfang"
+                >
+                  <ChevronsLeft className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() =>
+                    activeBookDiagram && jumpToBookMove(activeBookDiagram, bookMoveIdx - 1)
+                  }
+                  disabled={!activeBookDiagram || bookMoveIdx <= 0}
+                  className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 disabled:opacity-35 text-stone-200 cursor-pointer"
+                  title="Zug zurück"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => {
+                    if (!activeBookDiagram) return;
+                    if (bookMoveIdx >= activeBookDiagram.moves.length) {
+                      jumpToBookMove(activeBookDiagram, 0, true);
+                      setBookAutoPlay(true);
+                    } else {
+                      setBookAutoPlay((p) => !p);
+                    }
+                  }}
+                  disabled={!activeBookDiagram}
+                  className={`px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1 cursor-pointer disabled:opacity-35 ${
+                    bookAutoPlay
+                      ? 'bg-amber-500 text-stone-950'
+                      : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                  }`}
+                  title={bookAutoPlay ? 'Pause' : 'Züge abspielen'}
+                >
+                  {bookAutoPlay ? (
+                    <Pause className="w-3.5 h-3.5" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5" />
+                  )}
+                  <span className="font-mono text-[11px]">
+                    {bookMoveIdx}/{activeBookDiagram?.moves?.length || 0}
+                  </span>
+                </button>
+                <button
+                  onClick={() =>
+                    activeBookDiagram && jumpToBookMove(activeBookDiagram, bookMoveIdx + 1)
+                  }
+                  disabled={
+                    !activeBookDiagram ||
+                    bookMoveIdx >= (activeBookDiagram?.moves?.length || 0)
+                  }
+                  className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-35 text-white cursor-pointer"
+                  title="Nächster Zug"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() =>
+                    activeBookDiagram &&
+                    jumpToBookMove(activeBookDiagram, activeBookDiagram.moves.length)
+                  }
+                  disabled={
+                    !activeBookDiagram ||
+                    bookMoveIdx >= (activeBookDiagram?.moves?.length || 0)
+                  }
+                  className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 disabled:opacity-35 text-stone-200 cursor-pointer"
+                  title="Zum Ende"
+                >
+                  <ChevronsRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setBoardOrientation((o) => (o === 'white' ? 'black' : 'white'))}
+                  className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer"
+                  title="Brett drehen"
+                >
+                  <FlipVertical className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => setBookCompactBoard((c) => !c)}
+                  className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-300 cursor-pointer lg:hidden"
+                  title={bookCompactBoard ? 'Brett vergrößern' : 'Brett kompakt'}
+                >
+                  {bookCompactBoard ? (
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <Minimize2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <button
+                  onClick={() => setFreePlayMode((f) => !f)}
+                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer border ${
+                    freePlayMode
+                      ? 'bg-cyan-500 text-stone-950 border-cyan-300'
+                      : 'bg-stone-800 text-stone-300 border-stone-700'
+                  }`}
+                  title="Frei ziehen mit Stockfish"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>{freePlayMode ? 'Frei: AN' : 'Frei'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ZUGLISTE (nur außerhalb des kompakten Buch-Modus) */}
+          {mode !== 'book' && moveHistory.length > 0 && (
             <div className="bg-stone-900/80 border border-stone-800 rounded-xl px-3 py-2 text-xs font-mono text-stone-300 overflow-x-auto whitespace-nowrap">
               <span className="text-stone-500 mr-2">Züge:</span>
               {moveHistory.map((m, idx) => (
@@ -2104,7 +2287,8 @@ export default function App() {
             </div>
           )}
 
-          {/* STEUERUNGSBUTTONS */}
+          {/* STEUERUNGSBUTTONS (Standard-Reiter) */}
+          {mode !== 'book' && (
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               onClick={() => {
@@ -2213,6 +2397,8 @@ export default function App() {
             )}
           </div>
 
+          )}
+
           {feedback && (
             <div
               className={`p-3 rounded-xl border text-xs leading-relaxed flex items-start gap-2 ${
@@ -2234,7 +2420,13 @@ export default function App() {
         </div>
 
         {/* RECHTE SPALTE: MODULARE PANELS */}
-        <div className="lg:col-span-6 flex flex-col gap-4">
+        <div
+          className={
+            mode === 'book'
+              ? 'lg:col-span-7 flex flex-col gap-3'
+              : 'lg:col-span-6 flex flex-col gap-4'
+          }
+        >
           {mode === 'dashboard' && (
             <DashboardPanel
               sparringDoneCount={sparringDone.length}
@@ -2457,6 +2649,16 @@ export default function App() {
               activeBookDiagram={activeBookDiagram}
               bookMoveIdx={bookMoveIdx}
               jumpToBookMove={jumpToBookMove}
+              bookAutoPlay={bookAutoPlay}
+              onToggleBookAutoPlay={() => {
+                if (!activeBookDiagram) return;
+                if (bookMoveIdx >= activeBookDiagram.moves.length) {
+                  jumpToBookMove(activeBookDiagram, 0, true);
+                  setBookAutoPlay(true);
+                } else {
+                  setBookAutoPlay((p) => !p);
+                }
+              }}
               onOpenQuizCategory={handleOpenQuizCategory}
               onOpenSparringGroup={handleOpenSparringGroup}
               onOpenOpeningPack={handleOpenOpeningPack}

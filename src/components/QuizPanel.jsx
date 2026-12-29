@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useState } from 'react';
 import {
   Timer,
   Flame,
@@ -6,7 +6,12 @@ import {
   Target,
   HelpCircle,
   Clock,
-  Compass
+  Compass,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  SlidersHorizontal
 } from 'lucide-react';
 
 const QuizPanel = memo(function QuizPanel({
@@ -33,165 +38,135 @@ const QuizPanel = memo(function QuizPanel({
   setShowQuizHint,
   onOpenOpeningPack
 }) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const srsInfo = quizSrs[currentQuiz.id];
 
+  const curIdx = filteredQuizzes.findIndex((q) => q.id === currentQuiz.id);
+
+  const goNextQuiz = () => {
+    if (filteredQuizzes.length === 0) return;
+    // Im aktiven Woodpecker-Zyklus gezielt zur nächsten noch ungelösten Aufgabe springen!
+    if (woodpecker.active) {
+      const unsolved = filteredQuizzes.find(
+        (q) => q.id !== currentQuiz.id && !woodpecker.solvedIds.includes(q.id)
+      );
+      if (unsolved) {
+        setSelectedQuizId(unsolved.id);
+        return;
+      }
+    }
+    const base = curIdx >= 0 ? curIdx : 0;
+    const next = filteredQuizzes[(base + 1) % filteredQuizzes.length];
+    if (next) setSelectedQuizId(next.id);
+  };
+
+  const goPrevQuiz = () => {
+    if (filteredQuizzes.length === 0) return;
+    const base = curIdx >= 0 ? curIdx : 0;
+    const prev =
+      filteredQuizzes[(base - 1 + filteredQuizzes.length) % filteredQuizzes.length];
+    if (prev) setSelectedQuizId(prev.id);
+  };
+
   return (
-    <div className="salon-card rounded-2xl p-5 space-y-4">
-      {/* Woodpecker Zyklus-Leiste */}
-      <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div className="salon-card rounded-2xl p-4 sm:p-5 space-y-3.5 text-xs">
+      {/* Kompakte Kopfzeile: Woodpecker + Streak + Vor/Zurück */}
+      <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/35 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Timer className="w-4 h-4 text-amber-400" />
+          <Timer className="w-4 h-4 text-amber-400 shrink-0" />
           <div>
-            <div className="font-bold text-amber-300">
-              Woodpecker-Zyklus #{woodpecker.cycle} (
-              {woodpecker.solvedIds.length}/{totalQuizCount})
+            <div className="font-bold text-amber-200 leading-tight">
+              Woodpecker #{woodpecker.cycle} ({woodpecker.solvedIds.length}/{totalQuizCount})
             </div>
             <div className="text-[11px] text-stone-400">
-              Zeit: <strong>{formatTime(wpElapsedSec)}</strong>
+              {woodpecker.active ? `Zeit: ${formatTime(wpElapsedSec)}` : 'Inaktiv'}
               {woodpecker.bestTimeSec !== null &&
-                ` • Bestzeit: ${formatTime(woodpecker.bestTimeSec)}`}
+                ` • Best: ${formatTime(woodpecker.bestTimeSec)}`}
             </div>
           </div>
         </div>
-        <button
-          onClick={() =>
-            startWoodpeckerCycle(woodpecker.solvedIds.length >= totalQuizCount)
-          }
-          className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold"
-        >
-          {woodpecker.active
-            ? 'Zyklus neu starten'
-            : woodpecker.solvedIds.length >= totalQuizCount
-            ? `Zyklus #${woodpecker.cycle + 1} starten →`
-            : 'Woodpecker starten'}
-        </button>
-      </div>
 
-      {/* 3 Elo-Pakete */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            { id: 'Alle', label: 'Alle Elo' },
-            { id: '1500-1700', label: '1500–1700' },
-            { id: '1700-1900', label: '1700–1900' },
-            { id: '1900-2100', label: '1900–2100' }
-          ].map((ep) => (
-            <button
-              key={ep.id}
-              onClick={() => setEloFilter(ep.id)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                eloFilter === ep.id
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-stone-900 border border-stone-800 text-stone-300'
-              }`}
-            >
-              {ep.label}
-            </button>
-          ))}
-        </div>
-        <span className="text-xs font-bold text-amber-300 flex items-center gap-1">
-          <Flame className="w-3.5 h-3.5" /> {quizStreak}
-        </span>
-      </div>
-
-      {/* Themen- & SRS-Filter */}
-      <div className="flex flex-wrap gap-1.5">
-        {[
-          'Alle',
-          'Fällig (SRS)',
-          'Plan & Struktur',
-          'Prophylaxe & Dynamik',
-          'Manöver & Opfer',
-          'Abtausch & Transformation'
-        ].map((f) => (
+        <div className="flex items-center gap-2">
+          <span className="px-2 py-1 rounded-lg bg-stone-900 border border-stone-800 font-bold text-amber-300 flex items-center gap-1">
+            <Flame className="w-3.5 h-3.5" /> {quizStreak}
+          </span>
           <button
-            key={f}
-            onClick={() => setQuizFilter(f)}
-            className={`px-2 py-1 rounded-lg text-[11px] font-medium ${
-              quizFilter === f
-                ? 'bg-amber-500 text-stone-950 font-bold'
-                : 'bg-stone-800 text-stone-300'
-            }`}
+            onClick={() =>
+              startWoodpeckerCycle(woodpecker.solvedIds.length >= totalQuizCount)
+            }
+            className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold cursor-pointer"
           >
-            {f}
+            {woodpecker.active
+              ? 'Neu starten'
+              : woodpecker.solvedIds.length >= totalQuizCount
+              ? `Zyklus #${woodpecker.cycle + 1}`
+              : 'Starten'}
           </button>
-        ))}
+        </div>
       </div>
 
-      {/* Aufgaben-Liste */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
-        {filteredQuizzes.map((q) => {
-          const isSel = q.id === currentQuiz.id;
-          const rec = quizSrs[q.id];
-          const due = isQuizDue(q.id);
-          return (
-            <button
-              key={q.id}
-              onClick={() => setSelectedQuizId(q.id)}
-              className={`p-2 rounded-xl border text-left text-xs flex items-start justify-between gap-2 ${
-                isSel
-                  ? 'bg-amber-950/40 border-amber-500 text-white'
-                  : 'bg-stone-950/70 border-stone-800 text-stone-300'
-              }`}
-            >
-              <span className="font-semibold line-clamp-1">
-                {q.side === 'white' ? '⬜' : '⬛'} {q.title}
-              </span>
-              {rec?.box >= 2 && !due ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              ) : rec?.status === 'review' ? (
-                <Target className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Aktive Aufgabe */}
-      <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3 text-xs">
+      {/* AKTIVE AUFGABE DIREKT IM BLICKFELD (keine scrollende Wand davor!) */}
+      <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">
               {quizPhase === 'plan'
-                ? 'Schritt 1/2: Plan wählen'
+                ? '1/2: Plan wählen'
                 : quizPhase === 'move'
-                ? 'Schritt 2/2: Schlüsselzug spielen!'
-                : 'Gemeistert!'}
+                ? '2/2: Zug spielen!'
+                : '✓ Gemeistert'}
+            </span>
+            <span className="text-stone-400 font-semibold">
+              {currentQuiz.side === 'white' ? '⬜ Weiß' : '⬛ Schwarz'}
             </span>
             {srsInfo?.box > 0 && (
-              <span className="px-2 py-0.5 rounded bg-stone-800 text-stone-300 text-[10px] flex items-center gap-1">
+              <span className="px-1.5 py-0.5 rounded bg-stone-900 border border-stone-800 text-stone-300 text-[10px] flex items-center gap-1">
                 <Clock className="w-3 h-3 text-emerald-400" />
-                SRS-Box {srsInfo.box}/4
+                Box {srsInfo.box}/4
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex items-center gap-1">
             {quizPhase === 'plan' && (
               <button
                 onClick={() => setShowPlanHint((s) => !s)}
-                className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1 transition ${
+                className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1 transition cursor-pointer ${
                   showPlanHint
                     ? 'bg-amber-500 text-stone-950'
                     : 'bg-stone-800 hover:bg-stone-700 text-amber-300 border border-amber-500/30'
                 }`}
               >
                 <HelpCircle className="w-3.5 h-3.5" />
-                {showPlanHint ? 'Brett-Tipp: AN' : 'Tipp (Felder markieren)'}
+                {showPlanHint ? 'Tipp: AN' : 'Felder-Tipp'}
               </button>
             )}
-            <span className="text-stone-400">
-              <strong>{currentQuiz.side === 'white' ? 'Weiß' : 'Schwarz'}</strong>
-            </span>
+            <button
+              onClick={goPrevQuiz}
+              className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer"
+              title="Vorherige Aufgabe"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              onClick={goNextQuiz}
+              className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer"
+              title="Nächste Aufgabe"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
-        <p className="text-sm font-bold text-white">{currentQuiz.question}</p>
+        <p className="text-sm sm:text-[15px] font-bold text-white leading-snug">
+          {currentQuiz.question}
+        </p>
 
         <div className="space-y-2">
           {currentQuiz.options.map((opt) => {
             const isPicked = chosenOptionId === opt.id;
             let cls =
-              'bg-stone-900 border-stone-700 hover:border-amber-400 text-stone-200';
+              'bg-stone-900 border-stone-700 hover:border-amber-400 text-stone-100';
             if (quizPhase === 'done') {
               cls = opt.correct
                 ? 'bg-emerald-950/60 border-emerald-500 text-emerald-100'
@@ -206,7 +181,7 @@ const QuizPanel = memo(function QuizPanel({
                 key={opt.id}
                 onClick={() => handleQuizOptionClick(opt)}
                 disabled={quizPhase !== 'plan'}
-                className={`w-full text-left p-3 rounded-xl border transition space-y-1 ${cls}`}
+                className={`w-full text-left p-3 sm:p-3.5 rounded-xl border transition space-y-1.5 text-xs sm:text-sm leading-relaxed cursor-pointer disabled:cursor-default ${cls}`}
               >
                 <div>
                   <span className="inline-flex items-center gap-1.5 mr-1.5">
@@ -225,10 +200,9 @@ const QuizPanel = memo(function QuizPanel({
                   </span>
                   {opt.text}
                 </div>
-                {/* Nach dem Lösen: Erklärung für ALLE 3 Optionen anzeigen! */}
                 {quizPhase === 'done' && (
                   <div
-                    className={`text-[11px] pt-1 border-t border-stone-800/80 ${
+                    className={`text-xs pt-1.5 border-t border-stone-800/80 ${
                       opt.correct ? 'text-emerald-300' : 'text-stone-400'
                     }`}
                   >
@@ -243,12 +217,12 @@ const QuizPanel = memo(function QuizPanel({
 
         {quizPhase === 'move' && (
           <div className="flex items-center justify-between pt-2 border-t border-stone-800">
-            <span className="text-emerald-300 font-semibold">
+            <span className="text-emerald-300 font-bold text-xs sm:text-sm">
               Spiele jetzt den Schlüsselzug auf dem Brett!
             </span>
             <button
               onClick={() => setShowQuizHint(true)}
-              className="px-2.5 py-1 rounded-lg bg-stone-800 text-amber-300 font-medium"
+              className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-300 font-bold cursor-pointer"
             >
               Tipp (Pfeil)
             </button>
@@ -256,31 +230,124 @@ const QuizPanel = memo(function QuizPanel({
         )}
 
         {quizPhase === 'done' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-800">
             {currentQuiz.relatedOpeningPackId && onOpenOpeningPack ? (
               <button
                 onClick={() => onOpenOpeningPack(currentQuiz.relatedOpeningPackId)}
                 className="px-3 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 font-bold flex items-center gap-1.5 cursor-pointer transition"
               >
                 <Compass className="w-3.5 h-3.5 text-sky-400" />
-                Eröffnung üben: {currentQuiz.relatedOpeningLabel || 'Repertoire'} →
+                Eröffnung: {currentQuiz.relatedOpeningLabel || 'Repertoire'} →
               </button>
             ) : (
               <span />
             )}
             <button
-              onClick={() => {
-                const idx = filteredQuizzes.findIndex(
-                  (q) => q.id === currentQuiz.id
-                );
-                const next =
-                  filteredQuizzes[(idx + 1) % filteredQuizzes.length];
-                if (next) setSelectedQuizId(next.id);
-              }}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+              onClick={goNextQuiz}
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold cursor-pointer"
             >
               Nächste Aufgabe →
             </button>
+          </div>
+        )}
+      </div>
+
+      {/* Einklappbare Filter & Aufgaben-Liste */}
+      <div className="space-y-2.5">
+        <button
+          onClick={() => setFiltersOpen((o) => !o)}
+          className="w-full px-3 py-2 rounded-xl bg-stone-950 hover:bg-stone-900 border border-stone-800 text-stone-200 font-bold flex items-center justify-between gap-2 cursor-pointer"
+        >
+          <span className="flex items-center gap-1.5">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
+            <span>
+              Filter &amp; Aufgaben ({filteredQuizzes.length}) • {eloFilter} •{' '}
+              {quizFilter}
+            </span>
+          </span>
+          {filtersOpen ? (
+            <ChevronUp className="w-4 h-4 text-stone-400" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-stone-400" />
+          )}
+        </button>
+
+        {filtersOpen && (
+          <div className="p-3 rounded-xl bg-stone-950/90 border border-stone-800 space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'Alle', label: 'Alle Elo' },
+                { id: '1500-1700', label: '1500–1700' },
+                { id: '1700-1900', label: '1700–1900' },
+                { id: '1900-2100', label: '1900–2100' }
+              ].map((ep) => (
+                <button
+                  key={ep.id}
+                  onClick={() => setEloFilter(ep.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    eloFilter === ep.id
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-stone-900 border border-stone-800 text-stone-300'
+                  }`}
+                >
+                  {ep.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'Alle',
+                'Fällig (SRS)',
+                'Plan & Struktur',
+                'Prophylaxe & Dynamik',
+                'Manöver & Opfer',
+                'Abtausch & Transformation'
+              ].map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setQuizFilter(f)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer ${
+                    quizFilter === f
+                      ? 'bg-amber-500 text-stone-950 font-bold'
+                      : 'bg-stone-800 text-stone-300'
+                  }`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+              {filteredQuizzes.map((q) => {
+                const isSel = q.id === currentQuiz.id;
+                const rec = quizSrs[q.id];
+                const due = isQuizDue(q.id);
+                return (
+                  <button
+                    key={q.id}
+                    onClick={() => {
+                      setSelectedQuizId(q.id);
+                      setFiltersOpen(false);
+                    }}
+                    className={`p-2 rounded-xl border text-left text-xs flex items-start justify-between gap-2 cursor-pointer ${
+                      isSel
+                        ? 'bg-amber-950/40 border-amber-500 text-white'
+                        : 'bg-stone-900/70 border-stone-800 text-stone-300 hover:border-stone-700'
+                    }`}
+                  >
+                    <span className="font-semibold line-clamp-1">
+                      {q.side === 'white' ? '⬜' : '⬛'} {q.title}
+                    </span>
+                    {rec?.box >= 2 && !due ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    ) : rec?.status === 'review' ? (
+                      <Target className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

@@ -1,5 +1,15 @@
-import React, { memo } from 'react';
-import { Swords, CheckCircle2, Sparkles, Trophy, X } from 'lucide-react';
+import React, { memo, useState } from 'react';
+import {
+  CheckCircle2,
+  Sparkles,
+  Trophy,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  List
+} from 'lucide-react';
 
 const SparringPanel = memo(function SparringPanel({
   sparringGroup,
@@ -23,82 +33,32 @@ const SparringPanel = memo(function SparringPanel({
   customSparring,
   onClearCustomSparring
 }) {
+  const [listOpen, setListOpen] = useState(false);
+
   const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
   const isStockfishTurn = game.turn() !== userTurnChar && !game.isGameOver();
+  const isCurrentDone = sparringDone.includes(currentSparring.id);
+
+  const curIdx = filteredSparrings.findIndex((s) => s.id === currentSparring.id);
+  const goOffset = (delta) => {
+    if (filteredSparrings.length === 0) return;
+    const base = curIdx >= 0 ? curIdx : 0;
+    const nextIdx = (base + delta + filteredSparrings.length) % filteredSparrings.length;
+    setSelectedSparringId(filteredSparrings[nextIdx].id);
+  };
 
   return (
-    <div className="salon-card rounded-2xl p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-bold text-emerald-400 flex items-center gap-2">
-            <Swords className="w-5 h-5" />
-            Sparring & Vorteilsverwertung ({filteredSparrings.length})
-          </h2>
-          <p className="text-xs text-stone-400">
-            Endspiele & Mittelspiel-Verwertung mit Live-Blunder-Wächter.
-          </p>
-        </div>
-
-        {/* Schalter: Auto-Gegner vs. Beide Seiten selbst ziehen */}
-        <div className="flex items-center gap-1 bg-stone-950 p-1 rounded-xl border border-stone-800 text-[11px]">
-          <button
-            onClick={() => setSparringAutoOpponent(true)}
-            className={`px-2.5 py-1 rounded-lg font-bold transition ${
-              sparringAutoOpponent
-                ? 'bg-emerald-600 text-white'
-                : 'text-stone-400 hover:text-stone-200'
-            }`}
-          >
-            Auto-Gegner
-          </button>
-          <button
-            onClick={() => setSparringAutoOpponent(false)}
-            className={`px-2.5 py-1 rounded-lg font-bold transition ${
-              !sparringAutoOpponent
-                ? 'bg-orange-500 text-stone-950'
-                : 'text-stone-400 hover:text-stone-200'
-            }`}
-          >
-            Beide Seiten ziehen
-          </button>
-        </div>
-      </div>
-
-      {/* Schwierigkeits-Regler (nur aktiv im Auto-Gegner-Modus!) */}
-      {sparringAutoOpponent && (
-        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-stone-950 border border-stone-800 text-[11px]">
-          <span className="text-stone-400 font-medium">Gegner-Stärke:</span>
-          <div className="flex items-center gap-1">
-            {[
-              { id: 'club', label: 'Club 1600' },
-              { id: 'turnier', label: 'Turnier 1900' },
-              { id: 'max', label: 'Stockfish Max' }
-            ].map((lvl) => (
-              <button
-                key={lvl.id}
-                onClick={() => setSparringDifficulty(lvl.id)}
-                className={`px-2.5 py-1 rounded-lg font-bold transition ${
-                  sparringDifficulty === lvl.id
-                    ? 'bg-amber-500 text-stone-950'
-                    : 'bg-stone-900 text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                {lvl.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
+    <div className="salon-card rounded-2xl p-4 sm:p-5 space-y-3.5 text-xs">
       {/* Aktive benutzerdefinierte Stellung (aus Eröffnungen / Partien / Buch) */}
       {customSparring && (
-        <div className="p-3 rounded-xl bg-sky-950/50 border border-sky-500/60 text-sky-100 text-xs flex flex-wrap items-center justify-between gap-2">
+        <div className="p-3 rounded-xl bg-sky-950/50 border border-sky-500/60 text-sky-100 flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="font-extrabold text-sky-300">
               Eigene Sparring-Stellung aktiv
             </div>
             <div className="text-[11px] text-sky-200/85">
-              {customSparring.title} • Du spielst {customSparring.side === 'white' ? 'Weiß' : 'Schwarz'}
+              {customSparring.title} • Du spielst{' '}
+              {customSparring.side === 'white' ? 'Weiß' : 'Schwarz'}
             </div>
           </div>
           {onClearCustomSparring && (
@@ -113,108 +73,90 @@ const SparringPanel = memo(function SparringPanel({
         </div>
       )}
 
-      {/* Gruppen-Filter */}
-      <div className="flex flex-wrap gap-1.5">
-        {[
-          'Alle',
-          'Pflicht-Gewinne',
-          'Praxis-Verwertung',
-          'Mittelspiel-Verwertung',
-          'Remis-Rettung'
-        ].map((grp) => (
-          <button
-            key={grp}
-            onClick={() => setSparringGroup(grp)}
-            className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${
-              sparringGroup === grp
-                ? 'bg-emerald-600 text-white'
-                : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
-            }`}
-          >
-            {grp}
-          </button>
-        ))}
-      </div>
+      {/* Aktive Aufgabe + schnelle Vor/Zurück-Navigation ganz oben */}
+      <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 mb-1">
+              <span
+                className={`px-2 py-0.5 rounded font-bold border text-[11px] ${
+                  currentSparring.goalType === 'win'
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                    : 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                }`}
+              >
+                {currentSparring.goalType === 'win' ? '🏆 Gewinn' : '🛡️ Remis'}
+              </span>
+              <span className="text-[11px] text-stone-400">
+                {currentSparring.side === 'white' ? '⬜ Weiß' : '⬛ Schwarz'} •{' '}
+                {currentSparring.difficulty}
+              </span>
+              {isCurrentDone && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Gelöst
+                </span>
+              )}
+            </div>
+            <h2 className="text-sm sm:text-base font-extrabold text-white leading-snug">
+              {currentSparring.title}
+            </h2>
+          </div>
 
-      {/* Aufgaben-Liste */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
-        {filteredSparrings.map((sp) => {
-          const isSel = sp.id === currentSparring.id;
-          const isDone = sparringDone.includes(sp.id);
-          return (
-            <button
-              key={sp.id}
-              onClick={() => setSelectedSparringId(sp.id)}
-              className={`p-2.5 rounded-xl border text-left text-xs transition flex items-start justify-between gap-2 ${
-                isSel
-                  ? 'bg-emerald-950/50 border-emerald-500 text-white'
-                  : 'bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700'
-              }`}
-            >
+          {!customSparring && filteredSparrings.length > 1 && (
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                onClick={() => goOffset(-1)}
+                className="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer"
+                title="Vorheriges Sparring"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="px-1.5 font-mono text-[11px] text-stone-400">
+                {(curIdx >= 0 ? curIdx : 0) + 1}/{filteredSparrings.length}
+              </span>
+              <button
+                onClick={() => goOffset(1)}
+                className="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                title="Nächstes Sparring"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Smarte Gewinn-Erkennung (>= +6.0) */}
+        {smartWinReady && (
+          <div className="p-3 rounded-xl bg-emerald-950/65 border-2 border-emerald-500 text-emerald-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Trophy className="w-5 h-5 text-amber-400 shrink-0" />
               <div>
-                <div className="font-semibold line-clamp-2">{sp.title}</div>
-                <div className="text-[11px] text-stone-400 mt-0.5">
-                  {sp.side === 'white' ? '⬜' : '⬛'}{' '}
-                  {sp.goalType === 'win' ? '🏆 Gewinn' : '🛡️ Remis'} •{' '}
-                  {sp.difficulty}
+                <div className="font-extrabold text-emerald-300">
+                  Technisch gewonnen! (Stockfish {engineEval?.evalText})
+                </div>
+                <div className="text-[11px] text-emerald-200/80">
+                  Als gelöst abhaken oder bis Matt weiterspielen.
                 </div>
               </div>
-              {isDone && (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Smarte Gewinn-Erkennung (>= +6.0) */}
-      {smartWinReady && (
-        <div className="p-3.5 rounded-xl bg-emerald-950/65 border-2 border-emerald-500 text-emerald-100 text-xs flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-amber-400 shrink-0" />
-            <div>
-              <div className="font-extrabold text-emerald-300">
-                Technisch gewonnen! (Stockfish {engineEval?.evalText})
-              </div>
-              <div className="text-[11px] text-emerald-200/80">
-                Du kannst die Aufgabe jetzt als gelöst abhaken oder noch bis Matt weiterspielen.
-              </div>
             </div>
+            <button
+              onClick={onAcceptSmartWin}
+              className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-extrabold cursor-pointer"
+            >
+              Als gewonnen abschließen ✓
+            </button>
           </div>
-          <button
-            onClick={onAcceptSmartWin}
-            className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-extrabold"
-          >
-            Als gewonnen abschließen ✓
-          </button>
-        </div>
-      )}
+        )}
 
-      {/* Aktive Sparring-Infos */}
-      <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3 text-xs leading-relaxed">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span
-            className={`px-2 py-0.5 rounded font-bold border ${
-              currentSparring.goalType === 'win'
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                : 'bg-sky-500/15 text-sky-300 border-sky-500/40'
-            }`}
-          >
-            {currentSparring.goalText}
-          </span>
-          <span className="text-stone-400">
-            Züge: <strong>{userMovesCount}</strong>
-          </span>
-        </div>
-
+        {/* Zug-Hinweis (entweder Gegner-Zug bei Manuell oder Engine-Tipp) */}
         {!sparringAutoOpponent && isStockfishTurn && (
           <div className="p-3 rounded-xl bg-orange-950/50 border border-orange-500/60 text-orange-100 flex items-center justify-between gap-2">
             <div>
               <div className="font-bold text-orange-300">
-                Stockfish-Seite am Zug (ziehe den orangenen Pfeil!):
+                Gegner am Zug (ziehe den orangenen Pfeil):
               </div>
               <div className="text-[11px] text-orange-200/80">
-                Ziehe selbst für den Gegner – der Pfeil zeigt Stockfishs besten Zug.
+                Oder schalte unten auf „Auto-Gegner“ um.
               </div>
             </div>
             <span className="px-3 py-1 rounded-lg bg-orange-500 text-stone-950 font-mono font-extrabold text-sm">
@@ -232,26 +174,159 @@ const SparringPanel = memo(function SparringPanel({
                 Bester Engine-Zug (türkiser Pfeil):
               </div>
               <div className="text-[11px] text-cyan-200/80">
-                {engineEval?.source || 'Stockfish'} • Eval: {engineEval?.evalText || '+0.0'}
+                {engineEval?.source || 'Stockfish'} • Eval:{' '}
+                {engineEval?.evalText || '+0.0'}
               </div>
             </div>
             <span className="px-3 py-1 rounded-lg bg-cyan-500 text-stone-950 font-mono font-extrabold text-sm">
               {engineEval?.fen === fen && engineEval?.bestMove?.san
                 ? engineEval.bestMove.san
-                : moveHistory.length === 0
+                : moveHistory.length === 0 && currentSparring.hintMove
                 ? currentSparring.hintMove
                 : '…'}
             </span>
           </div>
         )}
 
-        <div className="p-3 rounded-xl bg-indigo-950/35 border border-indigo-500/35 text-stone-200">
-          <div className="font-bold text-indigo-300 mb-1 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" />
-            Technik-Konzept
+        {/* Technik-Konzept (gut lesbar) */}
+        <div className="p-3 rounded-xl bg-indigo-950/35 border border-indigo-500/35 text-stone-100 text-xs sm:text-sm leading-relaxed">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <span className="font-bold text-indigo-300 text-xs flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              Technik-Konzept
+            </span>
+            <span className="text-[11px] text-stone-400">
+              Eigene Züge: <strong className="text-stone-200">{userMovesCount}</strong>
+              {currentSparring.goalType === 'draw'
+                ? ` / ${currentSparring.targetMoves}`
+                : ''}
+            </span>
           </div>
           <p>{currentSparring.concept}</p>
         </div>
+      </div>
+
+      {/* Kompakte Gegner-Steuerung */}
+      <div className="p-3 rounded-xl bg-stone-950/80 border border-stone-800 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1 bg-stone-900 p-1 rounded-lg border border-stone-800 text-[11px]">
+          <button
+            onClick={() => setSparringAutoOpponent(true)}
+            className={`px-2.5 py-1 rounded-md font-bold transition cursor-pointer ${
+              sparringAutoOpponent
+                ? 'bg-emerald-600 text-white'
+                : 'text-stone-400 hover:text-stone-200'
+            }`}
+          >
+            Auto-Gegner
+          </button>
+          <button
+            onClick={() => setSparringAutoOpponent(false)}
+            className={`px-2.5 py-1 rounded-md font-bold transition cursor-pointer ${
+              !sparringAutoOpponent
+                ? 'bg-orange-500 text-stone-950'
+                : 'text-stone-400 hover:text-stone-200'
+            }`}
+          >
+            Beide Seiten
+          </button>
+        </div>
+
+        {sparringAutoOpponent && (
+          <div className="flex items-center gap-1 text-[11px]">
+            {[
+              { id: 'club', label: '1600' },
+              { id: 'turnier', label: '1900' },
+              { id: 'max', label: 'Max' }
+            ].map((lvl) => (
+              <button
+                key={lvl.id}
+                onClick={() => setSparringDifficulty(lvl.id)}
+                className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+                  sparringDifficulty === lvl.id
+                    ? 'bg-amber-500 text-stone-950'
+                    : 'bg-stone-900 text-stone-400 hover:text-stone-200 border border-stone-800'
+                }`}
+              >
+                {lvl.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Gruppen-Filter + Einklappbare Aufgaben-Liste */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: 'Alle', label: 'Alle' },
+              { id: 'Pflicht-Gewinne', label: 'Pflicht' },
+              { id: 'Praxis-Verwertung', label: 'Praxis' },
+              { id: 'Mittelspiel-Verwertung', label: 'Mittelspiel' },
+              { id: 'Remis-Rettung', label: 'Remis' }
+            ].map((grp) => (
+              <button
+                key={grp.id}
+                onClick={() => setSparringGroup(grp.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                  sparringGroup === grp.id
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-stone-900 border border-stone-800 text-stone-300 hover:bg-stone-800'
+                }`}
+              >
+                {grp.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={() => setListOpen((o) => !o)}
+            className="shrink-0 px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-stone-200 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+          >
+            <List className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Liste ({filteredSparrings.length})</span>
+            {listOpen ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+
+        {listOpen && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+            {filteredSparrings.map((sp) => {
+              const isSel = !customSparring && sp.id === currentSparring.id;
+              const isDone = sparringDone.includes(sp.id);
+              return (
+                <button
+                  key={sp.id}
+                  onClick={() => {
+                    setSelectedSparringId(sp.id);
+                    setListOpen(false);
+                  }}
+                  className={`p-2.5 rounded-xl border text-left text-xs transition flex items-start justify-between gap-2 cursor-pointer ${
+                    isSel
+                      ? 'bg-emerald-950/50 border-emerald-500 text-white'
+                      : 'bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700'
+                  }`}
+                >
+                  <div>
+                    <div className="font-semibold line-clamp-2">{sp.title}</div>
+                    <div className="text-[11px] text-stone-400 mt-0.5">
+                      {sp.side === 'white' ? '⬜' : '⬛'}{' '}
+                      {sp.goalType === 'win' ? '🏆 Gewinn' : '🛡️ Remis'} •{' '}
+                      {sp.difficulty}
+                    </div>
+                  </div>
+                  {isDone && (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
