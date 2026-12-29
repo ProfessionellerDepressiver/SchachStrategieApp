@@ -2,266 +2,361 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Chess } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
 import {
-  BookOpen,
-  Compass,
   Crown,
-  RotateCcw,
-  FlipVertical,
-  ChevronRight,
-  ChevronLeft,
-  AlertTriangle,
-  CheckCircle2,
-  Lightbulb,
   Swords,
-  ShieldAlert,
-  Sparkles,
+  Brain,
+  BookOpen,
   Upload,
-  Trash2,
+  RotateCcw,
+  Undo2,
+  FlipVertical,
+  CheckCircle2,
+  AlertTriangle,
+  Sparkles,
   Play,
+  Trash2,
   X,
+  HelpCircle,
+  Target,
+  Flame,
+  ShieldAlert,
+  Zap,
+  Timer,
   Eye,
-  EyeOff,
-  HelpCircle
+  Palette,
+  Search
 } from 'lucide-react';
+import { SPARRING_ENDGAMES } from './data/sparringEndgames';
+import { STRATEGY_QUIZZES } from './data/strategyQuizzes';
+import { CHESS_BOOK_CHAPTERS } from './data/chessBookTheory';
 import {
-  MIDGAME_CATEGORIES,
-  MIDGAME_LESSONS
-} from './data/midgameCurriculum';
-import {
-  ENDGAME_CATEGORIES,
-  ENDGAME_LESSONS
-} from './data/endgameCurriculum';
-import {
-  OPENING_CATEGORIES,
-  OPENING_LESSONS,
-  UNIFIED_CATEGORIES,
-  UNIFIED_MASTER_GAMES
-} from './data/unifiedCurriculum';
+  BLUNDER_PREVENTER_DRILLS,
+  SOLITAIRE_GAMES
+} from './data/drillsAndSolitaire';
 import { StockfishManager } from './engine/offlineEngine';
 import { parsePgnStudyToLessons } from './utils/pgnImporter';
-import { CHESS_BOOK_CHAPTERS } from './data/chessBookTheory';
+import { scanPgnForBlunders } from './utils/gameBlunderScanner';
 
-const STORAGE_KEY_CUSTOM_LESSONS = 'schach_strategie_custom_lessons_v1';
+const LS_SPARRING_DONE = 'schach_v3_sparring_done';
+const LS_QUIZ_SRS = 'schach_v3_quiz_srs';
+const LS_WOODPECKER = 'schach_v3_woodpecker';
+const LS_BOOK_READ = 'schach_v3_book_read';
+const LS_CUSTOM_PGN = 'schach_v3_custom_pgn';
+const LS_BLUNDER_PUZZLES = 'schach_v3_blunder_puzzles';
+const LS_THEME = 'schach_v3_board_theme';
+
+const BOARD_THEMES = {
+  walnut: {
+    name: 'Walnuss-Salon',
+    light: '#f0d9b5',
+    dark: '#b58863',
+    frame: 'border-[#5c3d28] shadow-[0_12px_40px_rgba(0,0,0,0.65)]'
+  },
+  oak: {
+    name: 'Honig-Eiche',
+    light: '#f5e6cc',
+    dark: '#c29b61',
+    frame: 'border-[#7a5832] shadow-[0_12px_40px_rgba(0,0,0,0.6)]'
+  },
+  slate: {
+    name: 'Schiefer-Modern',
+    light: '#e2e8f0',
+    dark: '#64748b',
+    frame: 'border-slate-700 shadow-2xl'
+  }
+};
 
 export default function App() {
-  // Hauptbereich: 'openings' | 'midgame' | 'endgame' | 'masters'
-  const [activeArea, setActiveArea] = useState('endgame');
-  const [selectedCategoryId, setSelectedCategoryId] = useState(
-    'endgame-transformation'
-  );
-  const [selectedLessonId, setSelectedLessonId] = useState('trans-queen-trade');
-  const [activeTab, setActiveTab] = useState('concept'); // 'concept' | 'plan' | 'traps' | 'arrows'
-  const [showCatGuide, setShowCatGuide] = useState(true);
+  // 5 klare Haupt-Modi: 'sparring' | 'quiz' | 'drills' | 'book' | 'pgn'
+  const [mode, setMode] = useState('sparring');
 
-  // Buch-Theorie (Interaktives Lehrbuch im Forward-Chess-Stil)
-  const [selectedChapterId, setSelectedChapterId] = useState(
-    CHESS_BOOK_CHAPTERS[0]?.id || 'ch-1-imbalances'
-  );
-  const [activeBookDiagram, setActiveBookDiagram] = useState(null);
-  const [bookMoveIdx, setBookMoveIdx] = useState(0);
-  const [readChapters, setReadChapters] = useState(() => {
+  // --- HOLZ-SALON-DESIGN (Feature 6) ---
+  const [boardTheme, setBoardTheme] = useState(() => {
     try {
-      const saved = localStorage.getItem('schach_book_read_chapters_v1');
-      return saved ? JSON.parse(saved) : [];
+      return localStorage.getItem(LS_THEME) || 'walnut';
     } catch {
-      return [];
+      return 'walnut';
     }
   });
 
-  // Eigene importierte PGN-Lektionen (Schritt 3)
-  const [customLessons, setCustomLessons] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_CUSTOM_LESSONS);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  // PGN-Import Modal State
-  const [showImportModal, setShowImportModal] = useState(false);
-  const [importCategory, setImportCategory] = useState('endgame-transformation');
-  const [importPgnText, setImportPgnText] = useState('');
-  const [importError, setImportError] = useState('');
-
-  // Schachbrett & Spielzustand
+  // --- GEMEINSAMER BRETT-STATE ---
   const [game, setGame] = useState(() => new Chess());
   const [fen, setFen] = useState(() => new Chess().fen());
+  const [fenHistory, setFenHistory] = useState([]);
   const [moveHistory, setMoveHistory] = useState([]);
   const [boardOrientation, setBoardOrientation] = useState('white');
   const [selectedSquare, setSelectedSquare] = useState(null);
   const [legalTargets, setLegalTargets] = useState([]);
+  const [pendingPromotion, setPendingPromotion] = useState(null);
+  const [feedback, setFeedback] = useState(null);
 
-  // Lern- vs. Prüfungs-Modus (Selbst-Denken)
-  const [examMode, setExamMode] = useState(false);
-  const [hintRevealed, setHintRevealed] = useState(false);
-  const [showArrows, setShowArrows] = useState(true);
+  // --- FEATURE 3: RECHNEN OHNE ZIEHEN (Peekchess-Modus) ---
+  const [calcMode, setCalcMode] = useState(false);
+  const [calcStartSq, setCalcStartSq] = useState(null);
+  const [calcArrows, setCalcArrows] = useState([]);
 
-  // Unterverwandlungs-Auswahl (z.B. Saavedra c8=T!)
-  const [pendingPromotion, setPendingPromotion] = useState(null); // { from, to }
-
-  // Lektions-Fortschritt & Fallen-Simulation
-  const [lessonStep, setLessonStep] = useState(0);
-  const [feedbackMsg, setFeedbackMsg] = useState(null);
-  const [trapDemoActive, setTrapDemoActive] = useState(false);
-  const [trapDemoStep, setTrapDemoStep] = useState(0);
-
-  // Meisterpartien-Modus
-  const [selectedMasterGameId, setSelectedMasterGameId] = useState(
-    UNIFIED_MASTER_GAMES[0]?.id || 'gm-capablanca-tartakower'
-  );
-  const [masterMoveIndex, setMasterMoveIndex] = useState(0);
-
-  // Engine-Bewertung (StockfishManager)
+  // --- STOCKFISH ENGINE ---
   const [engineEval, setEngineEval] = useState({
     evalText: '+0.0',
     numericEval: 0,
     bestMove: null,
     source: 'Offline'
   });
-
   const stockfishRef = useRef(null);
   const audioCtxRef = useRef(null);
 
+  // --- MODUS 1: ENDSPIEL-SPARRING + ADVANTAGE CAPITALIZATION + SCHWIERIGKEIT ---
+  const [sparringGroup, setSparringGroup] = useState('Alle');
+  const [sparringDifficulty, setSparringDifficulty] = useState('turnier'); // 'club' | 'turnier' | 'max'
+  const [selectedSparringId, setSelectedSparringId] = useState(
+    SPARRING_ENDGAMES[0].id
+  );
+  const [sparringDone, setSparringDone] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LS_SPARRING_DONE) || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [isEngineThinking, setIsEngineThinking] = useState(false);
+  const [blunderAlert, setBlunderAlert] = useState(null);
+  const [showSparringHint, setShowSparringHint] = useState(false);
+  const [userMovesCount, setUserMovesCount] = useState(0);
+  const preMoveEvalRef = useRef(null);
+  const waitingBlunderCheckRef = useRef(false);
+  const engineMoveTimerRef = useRef(null);
+
+  // --- MODUS 2: PLAN-QUIZ + WOODPECKER-ZYKLUS (Feature 2) ---
+  const [quizFilter, setQuizFilter] = useState('Alle');
+  const [selectedQuizId, setSelectedQuizId] = useState(STRATEGY_QUIZZES[0].id);
+  const [quizPhase, setQuizPhase] = useState('plan'); // 'plan' | 'move' | 'done'
+  const [chosenOptionId, setChosenOptionId] = useState(null);
+  const [quizHadMistake, setQuizHadMistake] = useState(false);
+  const [showQuizHint, setShowQuizHint] = useState(false);
+  const [quizStreak, setQuizStreak] = useState(0);
+  const [quizSrs, setQuizSrs] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LS_QUIZ_SRS) || '{}');
+    } catch {
+      return {};
+    }
+  });
+  const [woodpecker, setWoodpecker] = useState(() => {
+    try {
+      return (
+        JSON.parse(localStorage.getItem(LS_WOODPECKER) || 'null') || {
+          cycle: 1,
+          solvedIds: [],
+          correctFirstTry: 0,
+          bestTimeSec: null,
+          active: false
+        }
+      );
+    } catch {
+      return {
+        cycle: 1,
+        solvedIds: [],
+        correctFirstTry: 0,
+        bestTimeSec: null,
+        active: false
+      };
+    }
+  });
+  const [wpElapsedSec, setWpElapsedSec] = useState(0);
+
+  // --- MODUS 3: SCHNELL-DRILLS (Blunder Preventer + Solitaire Chess - Features 4 & 5) ---
+  const [drillSubMode, setDrillSubMode] = useState('blunder'); // 'blunder' | 'solitaire'
+  const [bpIndex, setBpIndex] = useState(0);
+  const [bpAnswered, setBpAnswered] = useState(null); // null | 'A' | 'B'
+  const [bpScore, setBpScore] = useState({ right: 0, total: 0 });
+
+  const [selectedSolitaireId, setSelectedSolitaireId] = useState(
+    SOLITAIRE_GAMES[0].id
+  );
+  const [solStep, setSolStep] = useState(0);
+  const [solPoints, setSolPoints] = useState(0);
+  const [solMaxPoints, setSolMaxPoints] = useState(0);
+  const [solAttempts, setSolAttempts] = useState(0);
+
+  // --- MODUS 4: LEHRBUCH ---
+  const [selectedChapterId, setSelectedChapterId] = useState(
+    CHESS_BOOK_CHAPTERS[0].id
+  );
+  const [activeBookDiagram, setActiveBookDiagram] = useState(null);
+  const [bookMoveIdx, setBookMoveIdx] = useState(0);
+  const [readChapters, setReadChapters] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LS_BOOK_READ) || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  // --- MODUS 5: EIGENE PARTIEN (FEHLER-SCANNER - Feature 1) & PGN-STUDIEN ---
+  const [pgnSubTab, setPgnSubTab] = useState('blunders'); // 'blunders' | 'studies'
+  const [blunderPuzzles, setBlunderPuzzles] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LS_BLUNDER_PUZZLES) || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [selectedBlunderId, setSelectedBlunderId] = useState(null);
+  const [scanPgnInput, setScanPgnInput] = useState('');
+  const [scanSide, setScanSide] = useState('white');
+  const [scanError, setScanError] = useState('');
+
+  const [customPgnLessons, setCustomPgnLessons] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LS_CUSTOM_PGN) || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [selectedPgnId, setSelectedPgnId] = useState(null);
+  const [pgnStep, setPgnStep] = useState(0);
+  const [showPgnModal, setShowPgnModal] = useState(false);
+  const [pgnInput, setPgnInput] = useState('');
+  const [pgnError, setPgnError] = useState('');
+
+  // LocalStorage Persistenz
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_THEME, boardTheme);
+    } catch {}
+  }, [boardTheme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_SPARRING_DONE, JSON.stringify(sparringDone));
+    } catch {}
+  }, [sparringDone]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_QUIZ_SRS, JSON.stringify(quizSrs));
+    } catch {}
+  }, [quizSrs]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_WOODPECKER, JSON.stringify(woodpecker));
+    } catch {}
+  }, [woodpecker]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_BOOK_READ, JSON.stringify(readChapters));
+    } catch {}
+  }, [readChapters]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_CUSTOM_PGN, JSON.stringify(customPgnLessons));
+    } catch {}
+  }, [customPgnLessons]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_BLUNDER_PUZZLES, JSON.stringify(blunderPuzzles));
+    } catch {}
+  }, [blunderPuzzles]);
+
+  // Woodpecker Timer
+  useEffect(() => {
+    if (!woodpecker.active || mode !== 'quiz') return;
+    const t = setInterval(() => setWpElapsedSec((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [woodpecker.active, mode]);
+
+  // Stockfish Initialisierung
   useEffect(() => {
     const sf = new StockfishManager();
     stockfishRef.current = sf;
-    return () => sf.destroy();
+    return () => {
+      if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
+      sf.destroy();
+    };
   }, []);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY_CUSTOM_LESSONS,
-        JSON.stringify(customLessons)
-      );
-    } catch {
-      // Ignorieren falls Storage voll
-    }
-  }, [customLessons]);
-
-  const areaCategories = useMemo(() => {
-    if (activeArea === 'openings') return OPENING_CATEGORIES;
-    if (activeArea === 'midgame') return MIDGAME_CATEGORIES;
-    if (activeArea === 'endgame') return ENDGAME_CATEGORIES;
-    return [];
-  }, [activeArea]);
-
-  const allLessons = useMemo(
-    () => [
-      ...OPENING_LESSONS,
-      ...MIDGAME_LESSONS,
-      ...ENDGAME_LESSONS,
-      ...customLessons
-    ],
-    [customLessons]
-  );
-
-  const categoryLessons = useMemo(
-    () => allLessons.filter((l) => l.categoryId === selectedCategoryId),
-    [allLessons, selectedCategoryId]
-  );
-
-  const currentLesson = useMemo(
+  // Aktuelle Objekte
+  const currentSparring = useMemo(
     () =>
-      categoryLessons.find((l) => l.id === selectedLessonId) ||
-      categoryLessons[0] ||
-      allLessons[0],
-    [categoryLessons, selectedLessonId, allLessons]
+      SPARRING_ENDGAMES.find((s) => s.id === selectedSparringId) ||
+      SPARRING_ENDGAMES[0],
+    [selectedSparringId]
   );
 
-  const currentCategory = useMemo(
-    () => UNIFIED_CATEGORIES.find((c) => c.id === selectedCategoryId),
-    [selectedCategoryId]
-  );
+  const filteredSparrings = useMemo(() => {
+    if (sparringGroup === 'Alle') return SPARRING_ENDGAMES;
+    return SPARRING_ENDGAMES.filter((s) => s.group === sparringGroup);
+  }, [sparringGroup]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        'schach_book_read_chapters_v1',
-        JSON.stringify(readChapters)
-      );
-    } catch {
-      // Ignorieren
+  const filteredQuizzes = useMemo(() => {
+    if (quizFilter === 'Alle') return STRATEGY_QUIZZES;
+    if (quizFilter === 'Fällig / Fehler') {
+      const due = STRATEGY_QUIZZES.filter((q) => {
+        const rec = quizSrs[q.id];
+        return !rec || rec.status === 'review';
+      });
+      return due.length > 0 ? due : STRATEGY_QUIZZES;
     }
-  }, [readChapters]);
+    return STRATEGY_QUIZZES.filter((q) => q.category === quizFilter);
+  }, [quizFilter, quizSrs]);
 
-  const currentBookChapter = useMemo(
+  const currentQuiz = useMemo(
     () =>
-      CHESS_BOOK_CHAPTERS.find((ch) => ch.id === selectedChapterId) ||
+      STRATEGY_QUIZZES.find((q) => q.id === selectedQuizId) ||
+      STRATEGY_QUIZZES[0],
+    [selectedQuizId]
+  );
+
+  const currentBp = BLUNDER_PREVENTER_DRILLS[bpIndex % BLUNDER_PREVENTER_DRILLS.length];
+
+  const currentSolitaire = useMemo(
+    () =>
+      SOLITAIRE_GAMES.find((g) => g.id === selectedSolitaireId) ||
+      SOLITAIRE_GAMES[0],
+    [selectedSolitaireId]
+  );
+
+  const currentChapter = useMemo(
+    () =>
+      CHESS_BOOK_CHAPTERS.find((c) => c.id === selectedChapterId) ||
       CHESS_BOOK_CHAPTERS[0],
     [selectedChapterId]
   );
 
-  // Lädt ein Diagramm aus dem Buch direkt aufs Brett (Forward-Chess-Funktion)
-  const jumpToBookMove = (diagram, targetMoveIndex) => {
-    if (!diagram) return;
-    const g = new Chess();
-    try {
-      g.load(diagram.fen);
-    } catch {
-      g.reset();
-    }
-    const hist = [];
-    const safeIdx = Math.max(0, Math.min(diagram.moves.length, targetMoveIndex));
-    for (let i = 0; i < safeIdx; i++) {
-      const m = g.move(diagram.moves[i]);
-      if (m) hist.push(m.san);
-    }
-    setActiveBookDiagram(diagram);
-    setBookMoveIdx(safeIdx);
-    setGame(g);
-    setFen(g.fen());
-    setMoveHistory(hist);
-    setBoardOrientation(g.turn() === 'b' && safeIdx === 0 ? 'black' : 'white');
-    setSelectedSquare(null);
-    setLegalTargets([]);
-    setFeedbackMsg({
-      type: 'info',
-      text:
-        safeIdx === 0
-          ? `Diagramm geladen: ${diagram.title}`
-          : `Buch-Stellung nach Zug ${safeIdx} (${hist[hist.length - 1]}) – du kannst jetzt frei mit Stockfish weiteranalysieren!`
-    });
-  };
-
-  // Beim Kapitelwechsel automatisch das erste Diagramm des Kapitels aufs Brett laden
-  useEffect(() => {
-    if (activeArea !== 'book' || !currentBookChapter) return;
-    const firstDiagSection = currentBookChapter.sections.find((s) => s.diagram);
-    if (firstDiagSection?.diagram) {
-      jumpToBookMove(firstDiagSection.diagram, 0);
-    }
-  }, [activeArea, currentBookChapter]);
-
-  const toggleChapterRead = (chId) => {
-    setReadChapters((prev) =>
-      prev.includes(chId) ? prev.filter((id) => id !== chId) : [...prev, chId]
-    );
-  };
-
-  const currentMasterGame = useMemo(
+  const currentBlunderPuzzle = useMemo(
     () =>
-      UNIFIED_MASTER_GAMES.find((g) => g.id === selectedMasterGameId) ||
-      UNIFIED_MASTER_GAMES[0],
-    [selectedMasterGameId]
+      blunderPuzzles.find((b) => b.id === selectedBlunderId) ||
+      blunderPuzzles[0] ||
+      null,
+    [blunderPuzzles, selectedBlunderId]
+  );
+
+  const currentPgnLesson = useMemo(
+    () =>
+      customPgnLessons.find((l) => l.id === selectedPgnId) ||
+      customPgnLessons[0] ||
+      null,
+    [customPgnLessons, selectedPgnId]
   );
 
   const playMoveSound = (isCapture = false) => {
     try {
       if (!audioCtxRef.current) {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        audioCtxRef.current = new AudioContext();
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        audioCtxRef.current = new AudioCtx();
       }
       const ctx = audioCtxRef.current;
       if (ctx.state === 'suspended') ctx.resume();
-
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(isCapture ? 220 : 340, ctx.currentTime);
+      osc.frequency.setValueAtTime(isCapture ? 210 : 330, ctx.currentTime);
       osc.frequency.exponentialRampToValueAtTime(
-        isCapture ? 95 : 140,
+        isCapture ? 95 : 145,
         ctx.currentTime + 0.06
       );
       gain.gain.setValueAtTime(0.08, ctx.currentTime);
@@ -270,276 +365,609 @@ export default function App() {
       gain.connect(ctx.destination);
       osc.start();
       osc.stop(ctx.currentTime + 0.065);
+    } catch {}
+  };
+
+  const loadBoardPosition = (targetFen, orientation = 'white') => {
+    if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
+    const g = new Chess();
+    try {
+      g.load(targetFen);
     } catch {
-      // Audio optional
+      g.reset();
+    }
+    setGame(g);
+    setFen(g.fen());
+    setFenHistory([g.fen()]);
+    setMoveHistory([]);
+    setBoardOrientation(orientation);
+    setSelectedSquare(null);
+    setLegalTargets([]);
+    setPendingPromotion(null);
+    setFeedback(null);
+    setBlunderAlert(null);
+    setIsEngineThinking(false);
+    setCalcArrows([]);
+    setCalcStartSq(null);
+    waitingBlunderCheckRef.current = false;
+  };
+
+  // Modus- & Aufgaben-Wechsel
+  useEffect(() => {
+    if (mode === 'sparring' && currentSparring) {
+      loadBoardPosition(currentSparring.fen, currentSparring.side);
+      setShowSparringHint(false);
+      setUserMovesCount(0);
+    }
+  }, [mode, currentSparring]);
+
+  useEffect(() => {
+    if (mode === 'quiz' && currentQuiz) {
+      loadBoardPosition(currentQuiz.fen, currentQuiz.side);
+      setQuizPhase('plan');
+      setChosenOptionId(null);
+      setQuizHadMistake(false);
+      setShowQuizHint(false);
+    }
+  }, [mode, currentQuiz]);
+
+  useEffect(() => {
+    if (mode === 'drills') {
+      if (drillSubMode === 'blunder' && currentBp) {
+        loadBoardPosition(currentBp.fen, currentBp.side);
+        setBpAnswered(null);
+      } else if (drillSubMode === 'solitaire' && currentSolitaire) {
+        loadBoardPosition(currentSolitaire.startFen, currentSolitaire.side);
+        setSolStep(0);
+        setSolPoints(0);
+        setSolMaxPoints(0);
+        setSolAttempts(0);
+      }
+    }
+  }, [mode, drillSubMode, currentBp, currentSolitaire]);
+
+  useEffect(() => {
+    if (mode === 'book' && currentChapter) {
+      const firstDiag = currentChapter.sections.find((s) => s.diagram)?.diagram;
+      if (firstDiag) jumpToBookMove(firstDiag, 0);
+    }
+  }, [mode, currentChapter]);
+
+  useEffect(() => {
+    if (mode === 'pgn') {
+      if (pgnSubTab === 'blunders' && currentBlunderPuzzle) {
+        loadBoardPosition(currentBlunderPuzzle.fen, currentBlunderPuzzle.side);
+      } else if (pgnSubTab === 'studies' && currentPgnLesson) {
+        loadBoardPosition(currentPgnLesson.fen, currentPgnLesson.side || 'white');
+        setPgnStep(0);
+      }
+    }
+  }, [mode, pgnSubTab, currentBlunderPuzzle, currentPgnLesson]);
+
+  // Stockfish-Analyse + Blunder-Wächter
+  useEffect(() => {
+    if (!stockfishRef.current) return;
+    stockfishRef.current.analyze(fen, (res) => {
+      if (!res) return;
+      setEngineEval(res);
+
+      if (
+        mode === 'sparring' &&
+        waitingBlunderCheckRef.current &&
+        res.source &&
+        res.source.includes('Stockfish')
+      ) {
+        const userSign = currentSparring.side === 'white' ? 1 : -1;
+        const afterUserEval = (res.numericEval || 0) * userSign;
+        const beforeUserEval = preMoveEvalRef.current;
+
+        if (beforeUserEval !== null) {
+          const drop = beforeUserEval - afterUserEval;
+          const threshold = currentSparring.blunderThreshold || 2.0;
+
+          const lostWin =
+            currentSparring.goalType === 'win' &&
+            beforeUserEval >= 1.8 &&
+            afterUserEval <= 0.7;
+          const lostDraw =
+            currentSparring.goalType === 'draw' &&
+            beforeUserEval >= -0.9 &&
+            afterUserEval <= -2.0;
+
+          if (drop >= threshold || lostWin || lostDraw) {
+            waitingBlunderCheckRef.current = false;
+            if (engineMoveTimerRef.current)
+              clearTimeout(engineMoveTimerRef.current);
+            setIsEngineThinking(false);
+            setBlunderAlert({
+              before: beforeUserEval.toFixed(1),
+              after: afterUserEval.toFixed(1),
+              message:
+                currentSparring.goalType === 'win'
+                  ? 'Blunder-Wächter: Dieser Zug verschenkt deinen Gewinnvorteil! Nimm ihn zurück.'
+                  : 'Blunder-Wächter: Dieser Zug verliert deine Remis-Festung! Nimm ihn zurück.'
+            });
+          }
+        }
+      }
+    });
+  }, [fen, mode, currentSparring]);
+
+  // Automatischer Gegnerzug im Sparring (mit menschlichem Schwierigkeits-Regler!)
+  useEffect(() => {
+    if (mode !== 'sparring' || !currentSparring || blunderAlert) return;
+    const g = new Chess(fen);
+    if (g.isGameOver()) {
+      setIsEngineThinking(false);
+      handleSparringGameOver(g);
+      return;
+    }
+
+    const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
+    if (g.turn() !== userTurnChar) {
+      setIsEngineThinking(true);
+      if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
+
+      engineMoveTimerRef.current = setTimeout(() => {
+        if (blunderAlert) return;
+        const currentBoard = new Chess(fen);
+        if (currentBoard.isGameOver()) return;
+
+        let moved = null;
+        const legals = currentBoard.moves({ verbose: true });
+
+        // Schwierigkeits-Regler: Club 1600 spielt ab und zu menschlich-ungenaue Züge
+        const humanMistakeChance =
+          sparringDifficulty === 'club'
+            ? 0.35
+            : sparringDifficulty === 'turnier'
+            ? 0.12
+            : 0;
+
+        if (
+          Math.random() > humanMistakeChance &&
+          engineEval?.bestMove?.from &&
+          engineEval?.bestMove?.to
+        ) {
+          try {
+            moved = currentBoard.move({
+              from: engineEval.bestMove.from,
+              to: engineEval.bestMove.to,
+              promotion: 'q'
+            });
+          } catch {
+            moved = null;
+          }
+        }
+
+        if (!moved && legals.length > 0) {
+          const nonBlunder = legals[Math.floor(Math.random() * Math.min(3, legals.length))];
+          moved = currentBoard.move(nonBlunder);
+        }
+
+        if (moved) {
+          waitingBlunderCheckRef.current = false;
+          setGame(currentBoard);
+          setFen(currentBoard.fen());
+          setFenHistory((prev) => [...prev, currentBoard.fen()]);
+          setMoveHistory((prev) => [...prev, moved.san]);
+          playMoveSound(Boolean(moved.captured));
+          setIsEngineThinking(false);
+
+          if (currentBoard.isGameOver()) {
+            handleSparringGameOver(currentBoard);
+          } else if (
+            currentSparring.goalType === 'draw' &&
+            userMovesCount >= currentSparring.targetMoves
+          ) {
+            const userSign = currentSparring.side === 'white' ? 1 : -1;
+            const evalForUser = (engineEval?.numericEval || 0) * userSign;
+            if (evalForUser >= -1.2) {
+              markSparringSolved(
+                `Stark verteidigt! Du hast ${currentSparring.targetMoves} Züge Remis gehalten.`
+              );
+            }
+          }
+        }
+      }, 620);
+    }
+  }, [
+    fen,
+    mode,
+    currentSparring,
+    engineEval,
+    blunderAlert,
+    userMovesCount,
+    sparringDifficulty
+  ]);
+
+  const markSparringSolved = (msg) => {
+    setSparringDone((prev) =>
+      prev.includes(currentSparring.id) ? prev : [...prev, currentSparring.id]
+    );
+    setFeedback({ type: 'success', text: msg });
+  };
+
+  const handleSparringGameOver = (boardObj) => {
+    const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
+    if (boardObj.isCheckmate()) {
+      if (boardObj.turn() !== userTurnChar) {
+        markSparringSolved('Schachmatt! Stellung souverän gewonnen!');
+      } else {
+        setFeedback({
+          type: 'error',
+          text: 'Matt gesetzt. Klicke auf „Zug zurück“ oder „Neu starten“.'
+        });
+      }
+    } else if (boardObj.isDraw() || boardObj.isStalemate()) {
+      if (currentSparring.goalType === 'draw') {
+        markSparringSolved('Perfekt! Exaktes Remis gerettet!');
+      } else {
+        setFeedback({
+          type: 'warning',
+          text: 'Remis / Patt – in dieser Gewinnstellung kannst du mehr herausholen.'
+        });
+      }
     }
   };
 
-  // Lektion laden
-  useEffect(() => {
-    if (activeArea === 'masters' || activeArea === 'book' || !currentLesson) return;
+  const handleUndoSparring = () => {
+    if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
+    setIsEngineThinking(false);
+    setBlunderAlert(null);
+    waitingBlunderCheckRef.current = false;
 
-    const newGame = new Chess();
-    try {
-      newGame.load(currentLesson.fen);
-    } catch {
-      newGame.reset();
+    const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
+    let targetIdx = fenHistory.length - 2;
+    while (targetIdx > 0) {
+      const testG = new Chess(fenHistory[targetIdx]);
+      if (testG.turn() === userTurnChar) break;
+      targetIdx--;
     }
-    setGame(newGame);
-    setFen(newGame.fen());
-    setMoveHistory([]);
-    setBoardOrientation(currentLesson.side || 'white');
-    setLessonStep(0);
-    setHintRevealed(false);
-    setTrapDemoActive(false);
-    setTrapDemoStep(0);
+    targetIdx = Math.max(0, targetIdx);
+    const restoredFen = fenHistory[targetIdx];
+    const g = new Chess(restoredFen);
+    setGame(g);
+    setFen(restoredFen);
+    setFenHistory((prev) => prev.slice(0, targetIdx + 1));
+    setMoveHistory((prev) => prev.slice(0, targetIdx));
     setSelectedSquare(null);
     setLegalTargets([]);
-    setPendingPromotion(null);
-    setFeedbackMsg(null);
-  }, [currentLesson, activeArea]);
+    setFeedback({ type: 'info', text: 'Zug zurückgenommen – versuche einen besseren Zug!' });
+  };
 
-  // Meisterpartie laden
-  useEffect(() => {
-    if (activeArea !== 'masters' || !currentMasterGame) return;
-    const newGame = new Chess();
-    try {
-      newGame.load(currentMasterGame.startFen);
-    } catch {
-      newGame.reset();
+  // --- QUIZ & WOODPECKER ---
+  const handleQuizOptionClick = (opt) => {
+    if (quizPhase !== 'plan') return;
+    setChosenOptionId(opt.id);
+    if (opt.correct) {
+      setQuizPhase('move');
+      setFeedback({ type: 'success', text: opt.feedback });
+    } else {
+      setQuizHadMistake(true);
+      setQuizStreak(0);
+      setQuizSrs((prev) => ({
+        ...prev,
+        [currentQuiz.id]: { status: 'review', lastSeen: Date.now() }
+      }));
+      setFeedback({ type: 'error', text: opt.feedback });
     }
-    setGame(newGame);
-    setFen(newGame.fen());
-    setMoveHistory([]);
-    setBoardOrientation('white');
-    setMasterMoveIndex(0);
+  };
+
+  const startWoodpeckerCycle = (nextCycle = false) => {
+    setWpElapsedSec(0);
+    setWoodpecker((prev) => ({
+      cycle: nextCycle ? prev.cycle + 1 : prev.cycle,
+      solvedIds: [],
+      correctFirstTry: 0,
+      bestTimeSec: prev.bestTimeSec,
+      active: true
+    }));
+    setQuizFilter('Alle');
+    setSelectedQuizId(STRATEGY_QUIZZES[0].id);
+  };
+
+  // --- BUCH ---
+  const jumpToBookMove = (diagram, targetIdx) => {
+    if (!diagram) return;
+    const g = new Chess();
+    try {
+      g.load(diagram.fen);
+    } catch {
+      g.reset();
+    }
+    const hist = [];
+    const safeIdx = Math.max(0, Math.min(diagram.moves.length, targetIdx));
+    for (let i = 0; i < safeIdx; i++) {
+      const m = g.move(diagram.moves[i]);
+      if (m) hist.push(m.san);
+    }
+    setActiveBookDiagram(diagram);
+    setBookMoveIdx(safeIdx);
+    setGame(g);
+    setFen(g.fen());
+    setFenHistory([g.fen()]);
+    setMoveHistory(hist);
+    setBoardOrientation(g.turn() === 'b' && safeIdx === 0 ? 'black' : 'white');
     setSelectedSquare(null);
     setLegalTargets([]);
-    setPendingPromotion(null);
-    setFeedbackMsg(null);
-  }, [currentMasterGame, activeArea]);
+    setFeedback(null);
+  };
 
-  // Stockfish-Analyse im Hintergrund
-  useEffect(() => {
-    if (stockfishRef.current) {
-      stockfishRef.current.analyze(fen, (res) => {
-        if (res) setEngineEval(res);
+  // --- EIGENE PARTIE SCANNEN (Feature 1) ---
+  const handleScanOwnGame = () => {
+    setScanError('');
+    try {
+      const found = scanPgnForBlunders(scanPgnInput, scanSide, 5);
+      setBlunderPuzzles((prev) => [...found, ...prev]);
+      setSelectedBlunderId(found[0].id);
+      setScanPgnInput('');
+      setFeedback({
+        type: 'success',
+        text: `${found.length} Patzer aus deiner Partie gefunden! Trainiere sie jetzt direkt auf dem Brett.`
       });
-    }
-  }, [fen]);
-
-  const handleAreaChange = (area) => {
-    setActiveArea(area);
-    const cats =
-      area === 'openings'
-        ? OPENING_CATEGORIES
-        : area === 'midgame'
-        ? MIDGAME_CATEGORIES
-        : area === 'endgame'
-        ? ENDGAME_CATEGORIES
-        : [];
-    if (cats.length > 0) {
-      setSelectedCategoryId(cats[0].id);
-      const firstLesson = allLessons.find((l) => l.categoryId === cats[0].id);
-      if (firstLesson) setSelectedLessonId(firstLesson.id);
+    } catch (err) {
+      setScanError(err.message || 'Fehler beim Scannen der Partie.');
     }
   };
 
-  const handleCategoryChange = (catId) => {
-    setSelectedCategoryId(catId);
-    const firstLesson = allLessons.find((l) => l.categoryId === catId);
-    if (firstLesson) setSelectedLessonId(firstLesson.id);
+  const handlePgnImport = () => {
+    setPgnError('');
+    try {
+      const imported = parsePgnStudyToLessons(pgnInput, 'custom-pgn');
+      setCustomPgnLessons((prev) => [...imported, ...prev]);
+      setSelectedPgnId(imported[0].id);
+      setPgnInput('');
+      setShowPgnModal(false);
+      setPgnSubTab('studies');
+      setMode('pgn');
+    } catch (err) {
+      setPgnError(err.message || 'Ungültiger PGN-Text.');
+    }
   };
 
-  // Prüfen ob Zug eine Bauernumwandlung ist
+  // --- ZUGAUSFÜHRUNG ---
   const isPromotionMove = (from, to) => {
     const piece = game.get(from);
     if (!piece || piece.type !== 'p') return false;
-    const targetRank = to[1];
     return (
-      (piece.color === 'w' && targetRank === '8') ||
-      (piece.color === 'b' && targetRank === '1')
+      (piece.color === 'w' && to[1] === '8') ||
+      (piece.color === 'b' && to[1] === '1')
     );
   };
 
-  // Zug ausführen
-  const executeMove = (from, to, promotionPiece = 'q') => {
-    const tempGame = new Chess(game.fen());
-    const moveObj = tempGame.move({ from, to, promotion: promotionPiece });
-    if (!moveObj) return false;
+  const executeMove = (from, to, promotion = 'q') => {
+    const temp = new Chess(game.fen());
+    const mv = temp.move({ from, to, promotion });
+    if (!mv) return false;
 
-    // 1. MEISTERPARTIEN-MODUS
-    if (activeArea === 'masters') {
-      const expectedSan = currentMasterGame.moves[masterMoveIndex];
-      if (!expectedSan) return false;
+    // 1. SPARRING
+    if (mode === 'sparring') {
+      const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
+      if (game.turn() !== userTurnChar || isEngineThinking) return false;
 
-      if (moveObj.san === expectedSan) {
-        setGame(tempGame);
-        setFen(tempGame.fen());
-        setMoveHistory((prev) => [...prev, moveObj.san]);
-        setMasterMoveIndex((prev) => prev + 1);
+      const userSign = currentSparring.side === 'white' ? 1 : -1;
+      preMoveEvalRef.current = (engineEval?.numericEval || 0) * userSign;
+      waitingBlunderCheckRef.current = true;
+      setBlunderAlert(null);
+
+      setGame(temp);
+      setFen(temp.fen());
+      setFenHistory((prev) => [...prev, temp.fen()]);
+      setMoveHistory((prev) => [...prev, mv.san]);
+      setUserMovesCount((c) => c + 1);
+      setSelectedSquare(null);
+      setLegalTargets([]);
+      setCalcArrows([]);
+      playMoveSound(Boolean(mv.captured));
+
+      if (
+        currentSparring.goalType === 'win' &&
+        mv.promotion &&
+        currentSparring.id !== 'sp-saavedra'
+      ) {
+        markSparringSolved(`Stark! Erfolgreich umgewandelt (${mv.san})!`);
+      }
+      return true;
+    }
+
+    // 2. QUIZ + WOODPECKER
+    if (mode === 'quiz') {
+      if (quizPhase === 'plan') {
+        setFeedback({
+          type: 'warning',
+          text: 'Wähle zuerst rechts den richtigen Plan (A, B oder C)!'
+        });
+        return false;
+      }
+      if (quizPhase === 'done') return false;
+
+      if (currentQuiz.acceptedMoves.includes(mv.san)) {
+        setGame(temp);
+        setFen(temp.fen());
+        setMoveHistory((prev) => [...prev, mv.san]);
         setSelectedSquare(null);
         setLegalTargets([]);
-        playMoveSound(Boolean(moveObj.captured));
-        setFeedbackMsg({
+        setCalcArrows([]);
+        setQuizPhase('done');
+        playMoveSound(Boolean(mv.captured));
+
+        if (!quizHadMistake) {
+          setQuizStreak((s) => s + 1);
+          setQuizSrs((prev) => ({
+            ...prev,
+            [currentQuiz.id]: { status: 'mastered', lastSeen: Date.now() }
+          }));
+        }
+
+        // Woodpecker Zyklus updaten
+        if (woodpecker.active && !woodpecker.solvedIds.includes(currentQuiz.id)) {
+          setWoodpecker((prev) => {
+            const nextSolved = [...prev.solvedIds, currentQuiz.id];
+            const nextCorrect = prev.correctFirstTry + (quizHadMistake ? 0 : 1);
+            const finished = nextSolved.length >= STRATEGY_QUIZZES.length;
+            const newBest =
+              finished &&
+              (prev.bestTimeSec === null || wpElapsedSec < prev.bestTimeSec)
+                ? wpElapsedSec
+                : prev.bestTimeSec;
+            return {
+              ...prev,
+              solvedIds: nextSolved,
+              correctFirstTry: nextCorrect,
+              bestTimeSec: newBest,
+              active: !finished
+            };
+          });
+        }
+
+        setFeedback({
           type: 'success',
-          text: `Meisterzug ${moveObj.san} gespielt!`
+          text: `Perfekt getroffen (${mv.san})! ${currentQuiz.afterMoveNote}`
         });
         return true;
       } else {
-        setFeedbackMsg({
-          type: 'warning',
-          text: `Im Meisterpartien-Modus erwartet die Partie ${expectedSan} (roter Pfeil).`
+        setQuizHadMistake(true);
+        setQuizStreak(0);
+        setQuizSrs((prev) => ({
+          ...prev,
+          [currentQuiz.id]: { status: 'review', lastSeen: Date.now() }
+        }));
+        setFeedback({
+          type: 'error',
+          text: `${mv.san} passt nicht zum Plan. Versuche es nochmal oder klicke auf „Tipp“!`
         });
         return false;
       }
     }
 
-    // 2. FALLEN-SIMULATION
-    if (trapDemoActive && currentLesson?.trap?.refutationLine) {
-      const expectedTrapMove = currentLesson.trap.refutationLine[trapDemoStep];
-      if (expectedTrapMove && moveObj.san === expectedTrapMove) {
-        setGame(tempGame);
-        setFen(tempGame.fen());
-        setMoveHistory((prev) => [...prev, moveObj.san]);
-        setTrapDemoStep((prev) => prev + 1);
+    // 3. SOLITAIRE CHESS (Guess the Move - Feature 4)
+    if (mode === 'drills' && drillSubMode === 'solitaire') {
+      const expectedSan = currentSolitaire.moves[solStep];
+      if (!expectedSan) return false;
+
+      if (mv.san === expectedSan) {
+        const earned = solAttempts === 0 ? 3 : 1;
+        setSolPoints((p) => p + earned);
+        setSolMaxPoints((m) => m + 3);
+        setSolAttempts(0);
+
+        setGame(temp);
+        setFen(temp.fen());
+        setMoveHistory((prev) => [...prev, mv.san]);
         setSelectedSquare(null);
         setLegalTargets([]);
-        playMoveSound(Boolean(moveObj.captured));
-        return true;
-      }
-    }
+        playMoveSound(Boolean(mv.captured));
 
-    // 2B. BUCH-THEORIE-MODUS (Freies Ausprobieren mit Stockfish-Analyse)
-    if (activeArea === 'book') {
-      setGame(tempGame);
-      setFen(tempGame.fen());
-      setMoveHistory((prev) => [...prev, moveObj.san]);
-      setSelectedSquare(null);
-      setLegalTargets([]);
-      playMoveSound(Boolean(moveObj.captured));
-      setFeedbackMsg({
-        type: 'info',
-        text: `Freie Analyse im Buch-Modus (${moveObj.san}). Stockfish zeigt dir die Live-Bewertung.`
-      });
-      return true;
-    }
-
-    // 3. REGULÄRE LEKTION
-    if (!currentLesson) return false;
-    const expectedMove = currentLesson.mainLine[lessonStep];
-
-    if (lessonStep === 0 && moveObj.san !== expectedMove) {
-      const acceptedList = currentLesson.acceptedFirstMoves || [];
-      const matchingAlt = (currentLesson.alternatives || []).find(
-        (alt) => alt.move === moveObj.san
-      );
-
-      if (acceptedList.includes(moveObj.san) || matchingAlt) {
-        setGame(tempGame);
-        setFen(tempGame.fen());
-        setMoveHistory((prev) => [...prev, moveObj.san]);
-        setSelectedSquare(null);
-        setLegalTargets([]);
-        playMoveSound(Boolean(moveObj.captured));
-        setFeedbackMsg({
-          type: 'info',
-          text: matchingAlt
-            ? `Gute Alternative (${moveObj.san}): ${matchingAlt.explanation}`
-            : `Guter Planzug (${moveObj.san})! Auch ${expectedMove} gehört zum gleichen strategischen Plan.`
-        });
-        return true;
-      }
-
-      if (currentLesson.trap && moveObj.san === currentLesson.trap.move) {
-        setGame(tempGame);
-        setFen(tempGame.fen());
-        setMoveHistory((prev) => [...prev, moveObj.san]);
-        setSelectedSquare(null);
-        setLegalTargets([]);
-        setHintRevealed(true);
-        playMoveSound(Boolean(moveObj.captured));
-        setFeedbackMsg({
-          type: 'error',
-          text: `${currentLesson.trap.title}: ${currentLesson.trap.explanation}`
-        });
-        return true;
-      }
-    }
-
-    if (expectedMove && moveObj.san === expectedMove) {
-      setGame(tempGame);
-      setFen(tempGame.fen());
-      setMoveHistory((prev) => [...prev, moveObj.san]);
-      const nextStep = lessonStep + 1;
-      setLessonStep(nextStep);
-      setHintRevealed(false);
-      setSelectedSquare(null);
-      setLegalTargets([]);
-      playMoveSound(Boolean(moveObj.captured));
-
-      if (nextStep >= currentLesson.mainLine.length) {
-        setFeedbackMsg({
+        const nextStep = solStep + 1;
+        setSolStep(nextStep);
+        const note = currentSolitaire.notes?.[solStep] || '';
+        setFeedback({
           type: 'success',
-          text: `Lektion gemeistert! ${currentLesson.mainLineComment}`
-        });
-      } else {
-        setFeedbackMsg({
-          type: 'success',
-          text: `Stark! ${moveObj.san} getroffen.`
+          text: `+${earned} Punkte! Meisterzug ${mv.san} getroffen. ${note}`
         });
 
-        // Automatischer Gegenzug
-        const userSide = currentLesson.side === 'black' ? 'b' : 'w';
-        if (
-          tempGame.turn() !== userSide &&
-          nextStep < currentLesson.mainLine.length
-        ) {
-          const replySan = currentLesson.mainLine[nextStep];
+        // Automatischer Gegenzug des Meisters
+        if (nextStep < currentSolitaire.moves.length) {
+          const replySan = currentSolitaire.moves[nextStep];
           setTimeout(() => {
-            const replyChess = new Chess(tempGame.fen());
-            const replyRes = replyChess.move(replySan);
-            if (replyRes) {
-              setGame(replyChess);
-              setFen(replyChess.fen());
-              setMoveHistory((prev) => [...prev, replyRes.san]);
-              setLessonStep(nextStep + 1);
+            const rb = new Chess(temp.fen());
+            const rm = rb.move(replySan);
+            if (rm) {
+              setGame(rb);
+              setFen(rb.fen());
+              setMoveHistory((prev) => [...prev, rm.san]);
+              setSolStep(nextStep + 1);
             }
-          }, 320);
+          }, 380);
         }
+        return true;
+      } else {
+        setSolAttempts((a) => a + 1);
+        setFeedback({
+          type: 'warning',
+          text: `Nicht der Meisterzug (${mv.san}). Versuche es nochmal oder klicke auf „Meisterzug zeigen“!`
+        });
+        return false;
       }
+    }
+
+    // 4. EIGENE PARTIE PATZER-AUFGABE (Feature 1)
+    if (mode === 'pgn' && pgnSubTab === 'blunders' && currentBlunderPuzzle) {
+      if (mv.san === currentBlunderPuzzle.blunderMove) {
+        setFeedback({
+          type: 'error',
+          text: `Das war genau dein Patzer (${mv.san}?) aus der Partie! Finde den besseren Zug (z.B. ${currentBlunderPuzzle.bestMove}).`
+        });
+        return false;
+      }
+      setGame(temp);
+      setFen(temp.fen());
+      setMoveHistory((prev) => [...prev, mv.san]);
+      setSelectedSquare(null);
+      setLegalTargets([]);
+      playMoveSound(Boolean(mv.captured));
+      setFeedback({
+        type: 'success',
+        text:
+          mv.san === currentBlunderPuzzle.bestMove
+            ? `Volltreffer! ${mv.san} vermeidet deinen Patzer ${currentBlunderPuzzle.blunderMove}? komplett!`
+            : `Guter Versuch (${mv.san}) – die Engine-Alternative war ${currentBlunderPuzzle.bestMove}. Prüfe die Eval-Bar!`
+      });
       return true;
     }
 
-    // Im Prüfungs-Modus bei falschem Zug Hinweis geben
-    if (examMode && expectedMove) {
-      setHintRevealed(true);
-      setFeedbackMsg({
-        type: 'warning',
-        text: `Nicht ganz! ${moveObj.san} weicht vom Hauptplan ab – der grüne Pfeil zeigt dir jetzt den Tipp.`
-      });
-      return false;
+    // 5. EIGENE PGN-STUDIE (mit automatischem Gegenzug)
+    if (mode === 'pgn' && pgnSubTab === 'studies' && currentPgnLesson) {
+      const expected = currentPgnLesson.mainLine[pgnStep];
+      if (expected && mv.san === expected) {
+        setGame(temp);
+        setFen(temp.fen());
+        setMoveHistory((prev) => [...prev, mv.san]);
+        const nextStep = pgnStep + 1;
+        setPgnStep(nextStep);
+        setSelectedSquare(null);
+        setLegalTargets([]);
+        playMoveSound(Boolean(mv.captured));
+        if (nextStep >= currentPgnLesson.mainLine.length) {
+          setFeedback({
+            type: 'success',
+            text: `Studie gemeistert! ${currentPgnLesson.mainLineComment}`
+          });
+        } else {
+          setFeedback({ type: 'success', text: `Richtig (${mv.san})!` });
+          const userSide = currentPgnLesson.side === 'black' ? 'b' : 'w';
+          if (temp.turn() !== userSide) {
+            const replySan = currentPgnLesson.mainLine[nextStep];
+            setTimeout(() => {
+              const rb = new Chess(temp.fen());
+              const rm = rb.move(replySan);
+              if (rm) {
+                setGame(rb);
+                setFen(rb.fen());
+                setMoveHistory((prev) => [...prev, rm.san]);
+                setPgnStep(nextStep + 1);
+              }
+            }, 340);
+          }
+        }
+        return true;
+      }
     }
 
-    setGame(tempGame);
-    setFen(tempGame.fen());
-    setMoveHistory((prev) => [...prev, moveObj.san]);
+    // Freie Analyse
+    setGame(temp);
+    setFen(temp.fen());
+    setMoveHistory((prev) => [...prev, mv.san]);
     setSelectedSquare(null);
     setLegalTargets([]);
-    playMoveSound(Boolean(moveObj.captured));
-    setFeedbackMsg({
-      type: 'info',
-      text: `Freier Analysezug (${moveObj.san}). Der türkise Pfeil zeigt die Stockfish-Empfehlung.`
-    });
+    playMoveSound(Boolean(mv.captured));
     return true;
   };
 
   const attemptMove = (from, to) => {
-    // Prüfen ob legaler Zug
-    const legalMoves = game.moves({ square: from, verbose: true });
-    const isLegal = legalMoves.some((m) => m.to === to);
-    if (!isLegal) return false;
-
+    const legals = game.moves({ square: from, verbose: true });
+    if (!legals.some((m) => m.to === to)) return false;
     if (isPromotionMove(from, to)) {
       setPendingPromotion({ from, to });
       return false;
@@ -547,24 +975,36 @@ export default function App() {
     return executeMove(from, to, 'q');
   };
 
-  const handlePromotionChoice = (piece) => {
-    if (!pendingPromotion) return;
-    const { from, to } = pendingPromotion;
-    setPendingPromotion(null);
-    executeMove(from, to, piece);
-  };
-
   const handleSquareClick = ({ square }) => {
+    // FEATURE 3: Rechnen ohne Ziehen (Pfeile einzeichnen!)
+    if (calcMode) {
+      if (!calcStartSq) {
+        setCalcStartSq(square);
+      } else {
+        if (calcStartSq !== square) {
+          setCalcArrows((prev) => [
+            ...prev,
+            { startSquare: calcStartSq, endSquare: square, color: '#eab308' }
+          ]);
+        }
+        setCalcStartSq(null);
+      }
+      return;
+    }
+
     if (selectedSquare) {
       if (selectedSquare === square) {
         setSelectedSquare(null);
         setLegalTargets([]);
         return;
       }
-      const moved = attemptMove(selectedSquare, square);
-      if (moved || isPromotionMove(selectedSquare, square)) return;
+      if (
+        attemptMove(selectedSquare, square) ||
+        isPromotionMove(selectedSquare, square)
+      ) {
+        return;
+      }
     }
-
     const piece = game.get(square);
     if (piece && piece.color === game.turn()) {
       setSelectedSquare(square);
@@ -579,125 +1019,13 @@ export default function App() {
   };
 
   const handlePieceDrop = ({ sourceSquare, targetSquare }) => {
-    if (!targetSquare) return false;
+    if (calcMode || !targetSquare) return false;
     return attemptMove(sourceSquare, targetSquare);
   };
 
-  const resetCurrentBoard = () => {
-    if (activeArea === 'masters' && currentMasterGame) {
-      const g = new Chess(currentMasterGame.startFen);
-      setGame(g);
-      setFen(g.fen());
-      setMoveHistory([]);
-      setMasterMoveIndex(0);
-      setFeedbackMsg(null);
-      return;
-    }
-    if (currentLesson) {
-      const g = new Chess(currentLesson.fen);
-      setGame(g);
-      setFen(g.fen());
-      setMoveHistory([]);
-      setLessonStep(0);
-      setHintRevealed(false);
-      setTrapDemoActive(false);
-      setTrapDemoStep(0);
-      setSelectedSquare(null);
-      setLegalTargets([]);
-      setPendingPromotion(null);
-      setFeedbackMsg(null);
-    }
-  };
-
-  const startTrapSimulation = () => {
-    if (!currentLesson?.trap?.refutationLine) return;
-    const g = new Chess(currentLesson.fen);
-    setGame(g);
-    setFen(g.fen());
-    setMoveHistory([]);
-    setTrapDemoActive(true);
-    setTrapDemoStep(0);
-    setFeedbackMsg({
-      type: 'error',
-      text: `Falle wird demonstriert: ${currentLesson.trap.title}`
-    });
-  };
-
-  const stepTrapSimulation = () => {
-    if (!currentLesson?.trap?.refutationLine) return;
-    const line = currentLesson.trap.refutationLine;
-    if (trapDemoStep >= line.length) return;
-    const nextSan = line[trapDemoStep];
-    const g = new Chess(game.fen());
-    const res = g.move(nextSan);
-    if (res) {
-      setGame(g);
-      setFen(g.fen());
-      setMoveHistory((prev) => [...prev, res.san]);
-      setTrapDemoStep((prev) => prev + 1);
-      playMoveSound(Boolean(res.captured));
-    }
-  };
-
-  const stepMasterGame = (delta) => {
-    if (!currentMasterGame) return;
-    const targetIdx = Math.max(
-      0,
-      Math.min(currentMasterGame.moves.length, masterMoveIndex + delta)
-    );
-    const g = new Chess(currentMasterGame.startFen);
-    const hist = [];
-    for (let i = 0; i < targetIdx; i++) {
-      const m = g.move(currentMasterGame.moves[i]);
-      if (m) hist.push(m.san);
-    }
-    setGame(g);
-    setFen(g.fen());
-    setMoveHistory(hist);
-    setMasterMoveIndex(targetIdx);
-  };
-
-  const handleImportSubmit = () => {
-    setImportError('');
-    try {
-      const imported = parsePgnStudyToLessons(importPgnText, importCategory);
-      setCustomLessons((prev) => [...imported, ...prev]);
-
-      const targetCatObj = UNIFIED_CATEGORIES.find(
-        (c) => c.id === importCategory
-      );
-      if (targetCatObj) {
-        setActiveArea(targetCatObj.area);
-        setSelectedCategoryId(targetCatObj.id);
-        setSelectedLessonId(imported[0].id);
-      }
-
-      setImportPgnText('');
-      setShowImportModal(false);
-    } catch (err) {
-      setImportError(err.message || 'Fehler beim Importieren der PGN-Datei.');
-    }
-  };
-
-  const handlePgnFileUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      setImportPgnText(String(ev.target?.result || ''));
-    };
-    reader.readAsText(file);
-  };
-
-  const handleDeleteCustomLesson = (lessonId) => {
-    setCustomLessons((prev) => prev.filter((l) => l.id !== lessonId));
-  };
-
-  // Pfeile berechnen
+  // Pfeile
   const boardArrows = useMemo(() => {
-    if (!showArrows) return [];
-    const arrows = [];
-
+    const arrows = [...calcArrows];
     const sanToArrow = (san, color) => {
       if (!san) return null;
       try {
@@ -710,299 +1038,253 @@ export default function App() {
       return null;
     };
 
-    if (activeArea === 'masters') {
-      const nextMasterMove = currentMasterGame?.moves?.[masterMoveIndex];
-      const redArrow = sanToArrow(nextMasterMove, '#ef4444');
-      if (redArrow) arrows.push(redArrow);
-      return arrows;
-    }
-
-    if (trapDemoActive && currentLesson?.trap?.refutationLine) {
-      const nextTrapMove = currentLesson.trap.refutationLine[trapDemoStep];
-      const redArrow = sanToArrow(nextTrapMove, '#ef4444');
-      if (redArrow) arrows.push(redArrow);
-      return arrows;
-    }
-
-    if (activeArea === 'book') {
-      if (activeBookDiagram && bookMoveIdx < activeBookDiagram.moves.length) {
-        const nextBookMove = activeBookDiagram.moves[bookMoveIdx];
-        const bookArrow = sanToArrow(nextBookMove, '#818cf8');
-        if (bookArrow) arrows.push(bookArrow);
-      } else if (engineEval?.bestMove?.from && engineEval?.bestMove?.to) {
-        arrows.push({
-          startSquare: engineEval.bestMove.from,
-          endSquare: engineEval.bestMove.to,
-          color: '#06b6d4'
-        });
-      }
-      return arrows;
-    }
-
-    // Im Prüfungs-Modus erst Pfeile zeigen, wenn Tipp angefordert wurde
-    if (examMode && !hintRevealed) {
-      return [];
-    }
-
-    if (currentLesson && fen === currentLesson.fen && lessonStep === 0) {
-      const mainArrow = sanToArrow(currentLesson.mainLine[0], '#22c55e');
-      if (mainArrow) arrows.push(mainArrow);
-
-      (currentLesson.alternatives || []).forEach((alt, idx) => {
-        const altColor = idx === 0 ? '#3b82f6' : '#f97316';
-        const altArrow = sanToArrow(alt.move, altColor);
-        if (altArrow) arrows.push(altArrow);
-      });
+    if (mode === 'sparring' && showSparringHint && moveHistory.length === 0) {
+      const a = sanToArrow(currentSparring.hintMove, '#22c55e');
+      if (a) arrows.push(a);
+    } else if (mode === 'quiz' && showQuizHint && quizPhase === 'move') {
+      const a = sanToArrow(currentQuiz.bestMove, '#22c55e');
+      if (a) arrows.push(a);
+    } else if (mode === 'drills' && drillSubMode === 'blunder' && currentBp) {
+      const a1 = sanToArrow(currentBp.optionA.move, '#3b82f6');
+      const a2 = sanToArrow(currentBp.optionB.move, '#f97316');
+      if (a1) arrows.push(a1);
+      if (a2) arrows.push(a2);
     } else if (
-      currentLesson &&
-      lessonStep > 0 &&
-      lessonStep < currentLesson.mainLine.length
+      mode === 'book' &&
+      activeBookDiagram &&
+      bookMoveIdx < activeBookDiagram.moves.length
     ) {
-      const nextArrow = sanToArrow(
-        currentLesson.mainLine[lessonStep],
-        '#22c55e'
-      );
-      if (nextArrow) arrows.push(nextArrow);
-    } else if (engineEval?.bestMove?.from && engineEval?.bestMove?.to) {
-      arrows.push({
-        startSquare: engineEval.bestMove.from,
-        endSquare: engineEval.bestMove.to,
-        color: '#06b6d4'
-      });
+      const a = sanToArrow(activeBookDiagram.moves[bookMoveIdx], '#818cf8');
+      if (a) arrows.push(a);
     }
-
     return arrows;
   }, [
-    showArrows,
-    examMode,
-    hintRevealed,
-    activeArea,
-    currentMasterGame,
-    masterMoveIndex,
-    trapDemoActive,
-    trapDemoStep,
-    currentLesson,
-    fen,
-    lessonStep,
-    game,
-    engineEval
+    calcArrows,
+    mode,
+    showSparringHint,
+    moveHistory.length,
+    currentSparring,
+    showQuizHint,
+    quizPhase,
+    currentQuiz,
+    drillSubMode,
+    currentBp,
+    activeBookDiagram,
+    bookMoveIdx,
+    game
   ]);
 
   const customSquareStyles = useMemo(() => {
     const styles = {};
+    if (calcStartSq) {
+      styles[calcStartSq] = { backgroundColor: 'rgba(234, 179, 8, 0.5)' };
+    }
     if (selectedSquare) {
-      styles[selectedSquare] = {
-        backgroundColor: 'rgba(250, 204, 21, 0.45)'
-      };
+      styles[selectedSquare] = { backgroundColor: 'rgba(250, 204, 21, 0.48)' };
     }
     legalTargets.forEach(({ square, isCapture }) => {
       styles[square] = isCapture
         ? {
             background:
-              'radial-gradient(circle, rgba(239,68,68,0.65) 58%, transparent 62%)'
+              'radial-gradient(circle, rgba(220,38,38,0.72) 56%, transparent 60%)'
           }
         : {
             background:
-              'radial-gradient(circle, rgba(34,197,94,0.55) 24%, transparent 28%)'
+              'radial-gradient(circle, rgba(22,163,74,0.68) 24%, transparent 28%)'
           };
     });
     return styles;
-  }, [selectedSquare, legalTargets]);
+  }, [calcStartSq, selectedSquare, legalTargets]);
 
-  // Bewertungsbalken-Prozent (Weiß-Anteil)
   const whiteBarPercent = useMemo(() => {
     const val = Number(engineEval?.numericEval || 0);
     const clamped = Math.max(-8, Math.min(8, val));
     return Math.round(((clamped + 8) / 16) * 100);
   }, [engineEval]);
 
+  const themeObj = BOARD_THEMES[boardTheme] || BOARD_THEMES.walnut;
+  const formatTime = (sec) =>
+    `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+  const perfElo = useMemo(() => {
+    if (solMaxPoints === 0) return '—';
+    const pct = solPoints / solMaxPoints;
+    return Math.round(1300 + pct * 950);
+  }, [solPoints, solMaxPoints]);
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* HEADER */}
-      <header className="border-b border-slate-800 bg-slate-900/90 backdrop-blur px-4 py-3">
+    <div className="min-h-screen bg-[#0c0a08] text-stone-100 flex flex-col">
+      {/* HEADER (Holz-Salon-Optik) */}
+      <header className="border-b border-stone-800/90 bg-stone-950/90 backdrop-blur px-4 py-3">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400">
+            <div className="p-2 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-400">
               <Crown className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="font-bold text-base sm:text-lg tracking-tight">
-                SchachStrategie Masterclass
+              <h1 className="font-bold text-base sm:text-lg tracking-tight text-amber-50">
+                SchachStrategie v3 • Pro Salon
               </h1>
-              <p className="text-xs text-slate-400">
-                1500 → 2000+ Elo • Eröffnungen, Mittelspiel, Endspiel & PGN-Studien
+              <p className="text-xs text-stone-400">
+                1500 → 2000+ Elo • Sparring, Woodpecker, Eigene Partien & Solitaire
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
-              onClick={() => handleAreaChange('openings')}
-              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${
-                activeArea === 'openings'
-                  ? 'bg-sky-500 text-slate-950 font-bold shadow'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-              }`}
-            >
-              Eröffnungen
-            </button>
-            <button
-              onClick={() => handleAreaChange('midgame')}
-              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${
-                activeArea === 'midgame'
+              onClick={() => setMode('sparring')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                mode === 'sparring'
                   ? 'bg-emerald-600 text-white shadow'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  : 'bg-stone-900 text-stone-300 hover:bg-stone-800 border border-stone-800'
               }`}
             >
-              Mittelspiel (6)
+              <Swords className="w-3.5 h-3.5" />
+              Sparring ({sparringDone.length}/{SPARRING_ENDGAMES.length})
             </button>
             <button
-              onClick={() => handleAreaChange('endgame')}
-              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${
-                activeArea === 'endgame'
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              onClick={() => setMode('quiz')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                mode === 'quiz'
+                  ? 'bg-amber-500 text-stone-950 shadow'
+                  : 'bg-stone-900 text-stone-300 hover:bg-stone-800 border border-stone-800'
               }`}
             >
-              Endspiel (6)
+              <Brain className="w-3.5 h-3.5" />
+              Plan-Quiz & Woodpecker
             </button>
             <button
-              onClick={() => setActiveArea('book')}
-              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium flex items-center gap-1.5 transition ${
-                activeArea === 'book'
-                  ? 'bg-indigo-600 text-white font-bold shadow'
-                  : 'bg-slate-800 text-indigo-300 hover:bg-slate-700'
-              }`}
-            >
-              <BookOpen className="w-4 h-4" />
-              Buch-Theorie (8)
-            </button>
-            <button
-              onClick={() => handleAreaChange('masters')}
-              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${
-                activeArea === 'masters'
+              onClick={() => setMode('drills')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                mode === 'drills'
                   ? 'bg-rose-600 text-white shadow'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  : 'bg-stone-900 text-stone-300 hover:bg-stone-800 border border-stone-800'
               }`}
             >
-              Meisterpartien
+              <Zap className="w-3.5 h-3.5" />
+              Drills & Solitaire
             </button>
             <button
-              onClick={() => {
-                setImportCategory(selectedCategoryId);
-                setShowImportModal(true);
-              }}
-              className="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 flex items-center gap-1.5 transition"
+              onClick={() => setMode('book')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                mode === 'book'
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'bg-stone-900 text-stone-300 hover:bg-stone-800 border border-stone-800'
+              }`}
             >
-              <Upload className="w-4 h-4" />
-              PGN-Studie importieren
+              <BookOpen className="w-3.5 h-3.5" />
+              Lehrbuch
+            </button>
+            <button
+              onClick={() => setMode('pgn')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
+                mode === 'pgn'
+                  ? 'bg-cyan-600 text-white shadow'
+                  : 'bg-stone-900 text-stone-300 hover:bg-stone-800 border border-stone-800'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+              Eigene Partien ({blunderPuzzles.length})
+            </button>
+
+            {/* Holzbrett-Theme Umschalter */}
+            <button
+              onClick={() =>
+                setBoardTheme((t) =>
+                  t === 'walnut' ? 'oak' : t === 'oak' ? 'slate' : 'walnut'
+                )
+              }
+              title={`Brett-Design: ${themeObj.name}`}
+              className="p-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-amber-300"
+            >
+              <Palette className="w-4 h-4" />
             </button>
           </div>
         </div>
       </header>
 
-      {/* UNTERREITER-LEISTE */}
-      {activeArea !== 'masters' && activeArea !== 'book' && (
-        <div className="border-b border-slate-800 bg-slate-900/50 px-4 py-2.5 overflow-x-auto">
-          <div className="max-w-7xl mx-auto flex items-center gap-2">
-            {areaCategories.map((cat) => {
-              const count = allLessons.filter(
-                (l) => l.categoryId === cat.id
-              ).length;
-              const isSelected = cat.id === selectedCategoryId;
-              return (
-                <button
-                  key={cat.id}
-                  onClick={() => handleCategoryChange(cat.id)}
-                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium border transition flex items-center gap-1.5 ${
-                    isSelected
-                      ? 'bg-slate-800 border-emerald-500 text-emerald-300'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <span>{cat.title}</span>
-                  <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300">
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       {/* HAUPTBEREICH */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* LINKE SPALTE */}
+        {/* LINKE SPALTE: HOLZ-SCHACHBRETT & ENGINE */}
         <div className="lg:col-span-6 flex flex-col gap-3">
           {/* Status- & Bewertungsleiste */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-2.5 space-y-2">
+          <div className="bg-stone-900/90 border border-stone-800 rounded-xl p-2.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-slate-800 font-mono text-emerald-400 font-bold">
+                <span className="px-2 py-0.5 rounded bg-stone-800 font-mono text-amber-300 font-bold">
                   {engineEval?.evalText || '+0.0'}
                 </span>
-                <span className="text-slate-400">
-                  ({engineEval?.source || 'Offline'}) • Am Zug:{' '}
-                  <strong className="text-slate-200">
-                    {game.turn() === 'w' ? 'Weiß' : 'Schwarz'}
-                  </strong>
+                <span className="text-stone-400">
+                  ({engineEval?.source || 'Offline'})
                 </span>
               </div>
-
-              <div className="flex items-center gap-1.5">
-                {activeArea !== 'masters' && activeArea !== 'book' && (
-                  <button
-                    onClick={() => {
-                      setExamMode((m) => !m);
-                      setHintRevealed(false);
-                    }}
-                    className={`px-2.5 py-1 rounded-md font-medium flex items-center gap-1 transition ${
-                      examMode
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                    }`}
-                  >
-                    {examMode ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
-                    {examMode ? 'Prüfungs-Modus' : 'Lern-Modus'}
-                  </button>
+              <div className="flex items-center gap-2">
+                {isEngineThinking && (
+                  <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold animate-pulse">
+                    Gegner denkt…
+                  </span>
                 )}
-
                 <button
-                  onClick={() => setShowArrows((s) => !s)}
-                  className={`px-2.5 py-1 rounded-md font-medium transition ${
-                    showArrows
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                      : 'bg-slate-800 text-slate-400'
+                  onClick={() => {
+                    setCalcMode((c) => !c);
+                    setCalcStartSq(null);
+                  }}
+                  className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1 transition ${
+                    calcMode
+                      ? 'bg-yellow-500 text-stone-950 shadow'
+                      : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
                   }`}
                 >
-                  {showArrows ? 'Pfeile: AN' : 'Pfeile: AUS'}
+                  <Eye className="w-3.5 h-3.5" />
+                  {calcMode ? 'Rechnen: AN (Pfeile)' : 'Rechnen ohne Ziehen'}
                 </button>
               </div>
             </div>
-
-            {/* Visueller Stockfish-Bewertungsbalken */}
-            <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden flex">
+            <div className="w-full h-2 rounded-full bg-stone-800 overflow-hidden flex">
               <div
-                className="bg-slate-100 transition-all duration-300"
+                className="bg-[#f3ead8] transition-all duration-300"
                 style={{ width: `${whiteBarPercent}%` }}
               />
-              <div className="flex-1 bg-slate-700" />
+              <div className="flex-1 bg-stone-700" />
             </div>
           </div>
 
-          {/* Schachbrett */}
-          <div className="w-full max-w-[540px] mx-auto rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl relative">
+          {/* LIVE-BLUNDER-WÄCHTER */}
+          {blunderAlert && (
+            <div className="p-3.5 rounded-xl bg-rose-950/85 border-2 border-rose-500 text-rose-100 text-xs space-y-2 shadow-lg">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-extrabold text-rose-300 flex items-center gap-1.5 text-sm">
+                  <ShieldAlert className="w-4 h-4" />
+                  Live-Blunder-Wächter ausgelöst!
+                </span>
+                <span className="font-mono text-[11px] bg-rose-900/80 px-2 py-0.5 rounded">
+                  Eval: {blunderAlert.before} → {blunderAlert.after}
+                </span>
+              </div>
+              <p>{blunderAlert.message}</p>
+              <button
+                onClick={handleUndoSparring}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold flex items-center gap-1.5"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                Zug sofort zurücknehmen
+              </button>
+            </div>
+          )}
+
+          {/* Holzfarbenes Schachbrett mit Rahmen */}
+          <div
+            className={`w-full max-w-[540px] mx-auto rounded-2xl overflow-hidden border-4 ${themeObj.frame}`}
+          >
             <Chessboard
               options={{
                 position: fen,
                 boardOrientation,
                 arrows: boardArrows,
                 squareStyles: customSquareStyles,
+                lightSquareStyle: { backgroundColor: themeObj.light },
+                darkSquareStyle: { backgroundColor: themeObj.dark },
                 onSquareClick: handleSquareClick,
                 onPieceDrop: handlePieceDrop,
                 animationDurationInMs: 180
@@ -1010,18 +1292,18 @@ export default function App() {
             />
           </div>
 
-          {/* Zugliste (Move History) */}
+          {/* Zugliste */}
           {moveHistory.length > 0 && (
-            <div className="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-slate-300 overflow-x-auto whitespace-nowrap">
-              <span className="text-slate-500 mr-2">Züge:</span>
+            <div className="bg-stone-900/80 border border-stone-800 rounded-xl px-3 py-2 text-xs font-mono text-stone-300 overflow-x-auto whitespace-nowrap">
+              <span className="text-stone-500 mr-2">Züge:</span>
               {moveHistory.map((m, idx) => (
                 <span key={idx} className="mr-1.5">
                   {idx % 2 === 0 && (
-                    <span className="text-slate-500 mr-0.5">
+                    <span className="text-stone-500 mr-0.5">
                       {Math.floor(idx / 2) + 1}.
                     </span>
                   )}
-                  <span className="text-slate-100">{m}</span>
+                  <span className="text-amber-50">{m}</span>
                 </span>
               ))}
             </div>
@@ -1030,652 +1312,877 @@ export default function App() {
           {/* Steuerungsbuttons */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <button
-              onClick={resetCurrentBoard}
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium flex items-center gap-1.5"
+              onClick={() => {
+                if (mode === 'sparring') {
+                  loadBoardPosition(currentSparring.fen, currentSparring.side);
+                  setUserMovesCount(0);
+                } else if (mode === 'quiz') {
+                  loadBoardPosition(currentQuiz.fen, currentQuiz.side);
+                  setQuizPhase('plan');
+                  setChosenOptionId(null);
+                  setShowQuizHint(false);
+                } else if (mode === 'drills' && drillSubMode === 'solitaire') {
+                  loadBoardPosition(currentSolitaire.startFen, currentSolitaire.side);
+                  setSolStep(0);
+                  setSolPoints(0);
+                  setSolMaxPoints(0);
+                  setSolAttempts(0);
+                } else if (mode === 'pgn' && pgnSubTab === 'blunders' && currentBlunderPuzzle) {
+                  loadBoardPosition(currentBlunderPuzzle.fen, currentBlunderPuzzle.side);
+                } else if (mode === 'pgn' && pgnSubTab === 'studies' && currentPgnLesson) {
+                  loadBoardPosition(currentPgnLesson.fen, currentPgnLesson.side || 'white');
+                  setPgnStep(0);
+                } else if (mode === 'book' && activeBookDiagram) {
+                  jumpToBookMove(activeBookDiagram, 0);
+                }
+              }}
+              className="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-medium flex items-center gap-1.5"
             >
               <RotateCcw className="w-4 h-4" />
               Neu starten
             </button>
+
+            {calcArrows.length > 0 && (
+              <button
+                onClick={() => setCalcArrows([])}
+                className="px-3 py-2 rounded-xl bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 text-xs font-medium"
+              >
+                Rechen-Pfeile löschen
+              </button>
+            )}
+
+            {mode === 'sparring' && fenHistory.length > 1 && (
+              <button
+                onClick={handleUndoSparring}
+                className="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-medium flex items-center gap-1.5"
+              >
+                <Undo2 className="w-4 h-4" />
+                Zug zurück
+              </button>
+            )}
+
             <button
               onClick={() =>
                 setBoardOrientation((o) => (o === 'white' ? 'black' : 'white'))
               }
-              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium flex items-center gap-1.5"
+              className="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-medium flex items-center gap-1.5"
             >
               <FlipVertical className="w-4 h-4" />
-              Brett drehen
+              Drehen
             </button>
 
-            {activeArea !== 'masters' && examMode && !hintRevealed && (
+            {mode === 'sparring' && !showSparringHint && moveHistory.length === 0 && (
               <button
-                onClick={() => setHintRevealed(true)}
+                onClick={() => setShowSparringHint(true)}
                 className="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-medium flex items-center gap-1.5"
               >
                 <HelpCircle className="w-4 h-4" />
-                Tipp anzeigen
+                1. Zug als Tipp
               </button>
-            )}
-
-            {activeArea === 'masters' && (
-              <>
-                <button
-                  onClick={() => stepMasterGame(-1)}
-                  disabled={masterMoveIndex === 0}
-                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-medium flex items-center gap-1"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  Zurück
-                </button>
-                <button
-                  onClick={() => stepMasterGame(1)}
-                  disabled={
-                    masterMoveIndex >= (currentMasterGame?.moves?.length || 0)
-                  }
-                  className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-xs font-medium flex items-center gap-1"
-                >
-                  Meisterzug
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </>
             )}
           </div>
 
-          {/* Feedback-Banner */}
-          {feedbackMsg && (
+          {/* Feedback */}
+          {feedback && (
             <div
               className={`p-3 rounded-xl border text-xs leading-relaxed flex items-start gap-2 ${
-                feedbackMsg.type === 'success'
+                feedback.type === 'success'
                   ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
-                  : feedbackMsg.type === 'error'
+                  : feedback.type === 'error'
                   ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
                   : 'bg-sky-950/60 border-sky-500/40 text-sky-200'
               }`}
             >
-              {feedbackMsg.type === 'success' ? (
+              {feedback.type === 'success' ? (
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
               ) : (
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
               )}
-              <span>{feedbackMsg.text}</span>
+              <span>{feedback.text}</span>
             </div>
           )}
         </div>
 
         {/* RECHTE SPALTE */}
         <div className="lg:col-span-6 flex flex-col gap-4">
-          {activeArea === 'book' ? (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-4">
-              {/* Buch-Kopfzeile & Fortschritt */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          {/* =========================================================
+              MODUS 1: SPARRING (Endspiele + Mittelspiel-Verwertung + Stärke)
+              ========================================================= */}
+          {mode === 'sparring' && (
+            <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-bold text-indigo-300 flex items-center gap-2">
-                    <BookOpen className="w-5 h-5" />
-                    Interaktives Schach-Lehrbuch (Forward-Chess-Stil)
+                  <h2 className="text-base font-bold text-emerald-400 flex items-center gap-2">
+                    <Swords className="w-5 h-5" />
+                    Sparring & Vorteilsverwertung
                   </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Lies die Theorie wie in einem echten Buch – klicke auf jeden Zug im Text, um ihn live auf dem Brett zu sehen!
+                  <p className="text-xs text-stone-400">
+                    Spiele frei gegen den Computer – mit Live-Blunder-Wächter.
                   </p>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold">
-                  {readChapters.length} / {CHESS_BOOK_CHAPTERS.length} Kapitel gelesen
-                </span>
-              </div>
 
-              {/* Kapitel-Auswahl */}
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
-                {CHESS_BOOK_CHAPTERS.map((ch) => {
-                  const isSel = ch.id === currentBookChapter.id;
-                  const isRead = readChapters.includes(ch.id);
-                  return (
+                {/* Gegner-Stärke (Feature 6) */}
+                <div className="flex items-center gap-1 bg-stone-950 p-1 rounded-xl border border-stone-800 text-[11px]">
+                  {[
+                    { id: 'club', label: 'Club 1600' },
+                    { id: 'turnier', label: 'Turnier 1900' },
+                    { id: 'max', label: 'Stockfish Max' }
+                  ].map((lvl) => (
                     <button
-                      key={ch.id}
-                      onClick={() => setSelectedChapterId(ch.id)}
-                      className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium border transition flex items-center gap-1.5 ${
-                        isSel
-                          ? 'bg-indigo-600 border-indigo-400 text-white shadow'
-                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                      key={lvl.id}
+                      onClick={() => setSparringDifficulty(lvl.id)}
+                      className={`px-2 py-1 rounded-lg font-bold transition ${
+                        sparringDifficulty === lvl.id
+                          ? 'bg-amber-500 text-stone-950'
+                          : 'text-stone-400 hover:text-stone-200'
                       }`}
                     >
-                      <span>Kap. {ch.number}</span>
-                      {isRead && (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                      {lvl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'Alle',
+                  'Pflicht-Gewinne',
+                  'Praxis-Verwertung',
+                  'Mittelspiel-Verwertung',
+                  'Remis-Rettung'
+                ].map((grp) => (
+                  <button
+                    key={grp}
+                    onClick={() => setSparringGroup(grp)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${
+                      sparringGroup === grp
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
+                    }`}
+                  >
+                    {grp}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                {filteredSparrings.map((sp) => {
+                  const isSel = sp.id === currentSparring.id;
+                  const isDone = sparringDone.includes(sp.id);
+                  return (
+                    <button
+                      key={sp.id}
+                      onClick={() => setSelectedSparringId(sp.id)}
+                      className={`p-2.5 rounded-xl border text-left text-xs transition flex items-start justify-between gap-2 ${
+                        isSel
+                          ? 'bg-emerald-950/50 border-emerald-500 text-white'
+                          : 'bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700'
+                      }`}
+                    >
+                      <div>
+                        <div className="font-semibold line-clamp-2">
+                          {sp.title}
+                        </div>
+                        <div className="text-[11px] text-stone-400 mt-0.5">
+                          {sp.goalType === 'win' ? '🏆 Gewinn' : '🛡️ Remis'} •{' '}
+                          {sp.difficulty}
+                        </div>
+                      </div>
+                      {isDone && (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                       )}
                     </button>
                   );
                 })}
               </div>
 
-              {/* Aktuelles Buch-Kapitel */}
-              {currentBookChapter && (
-                <div className="space-y-4 max-h-[640px] overflow-y-auto pr-1 text-xs leading-relaxed">
-                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-semibold text-[11px]">
-                        Kapitel {currentBookChapter.number} • {currentBookChapter.area}
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        {currentBookChapter.authors} • Lesezeit: {currentBookChapter.readingTime}
-                      </span>
+              <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3 text-xs leading-relaxed">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`px-2 py-0.5 rounded font-bold border ${
+                      currentSparring.goalType === 'win'
+                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                        : 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                    }`}
+                  >
+                    {currentSparring.goalText}
+                  </span>
+                  <span className="text-stone-400">
+                    Züge: <strong>{userMovesCount}</strong>
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-indigo-950/35 border border-indigo-500/35 text-stone-200">
+                  <div className="font-bold text-indigo-300 mb-1 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Technik-Konzept
+                  </div>
+                  <p>{currentSparring.concept}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================
+              MODUS 2: PLAN-QUIZ + WOODPECKER-ZYKLUS (Feature 2)
+              ========================================================= */}
+          {mode === 'quiz' && (
+            <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 space-y-4">
+              {/* Woodpecker Zyklus-Leiste */}
+              <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <Timer className="w-4 h-4 text-amber-400" />
+                  <div>
+                    <div className="font-bold text-amber-300">
+                      Woodpecker-Zyklus #{woodpecker.cycle} (
+                      {woodpecker.solvedIds.length}/{STRATEGY_QUIZZES.length})
                     </div>
-                    <h3 className="text-base font-extrabold text-white">
-                      {currentBookChapter.title}
-                    </h3>
-                    <p className="text-slate-200 leading-relaxed">
-                      {currentBookChapter.intro}
-                    </p>
+                    <div className="text-[11px] text-stone-400">
+                      Zeit: <strong>{formatTime(wpElapsedSec)}</strong>
+                      {woodpecker.bestTimeSec !== null &&
+                        ` • Bestzeit: ${formatTime(woodpecker.bestTimeSec)}`}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={() =>
+                    startWoodpeckerCycle(
+                      woodpecker.solvedIds.length >= STRATEGY_QUIZZES.length
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold"
+                >
+                  {woodpecker.active
+                    ? 'Zyklus neu starten'
+                    : woodpecker.solvedIds.length >= STRATEGY_QUIZZES.length
+                    ? `Zyklus #${woodpecker.cycle + 1} starten →`
+                    : 'Woodpecker starten'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'Alle',
+                    'Fällig / Fehler',
+                    'Plan & Struktur',
+                    'Prophylaxe & Dynamik',
+                    'Manöver & Opfer',
+                    'Abtausch & Transformation'
+                  ].map((f) => (
+                    <button
+                      key={f}
+                      onClick={() => setQuizFilter(f)}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-medium ${
+                        quizFilter === f
+                          ? 'bg-amber-500 text-stone-950 font-bold'
+                          : 'bg-stone-800 text-stone-300'
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-xs font-bold text-amber-300 flex items-center gap-1">
+                  <Flame className="w-3.5 h-3.5" /> {quizStreak}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1">
+                {filteredQuizzes.map((q) => {
+                  const isSel = q.id === currentQuiz.id;
+                  const srs = quizSrs[q.id]?.status;
+                  return (
+                    <button
+                      key={q.id}
+                      onClick={() => setSelectedQuizId(q.id)}
+                      className={`p-2 rounded-xl border text-left text-xs flex items-start justify-between gap-2 ${
+                        isSel
+                          ? 'bg-amber-950/40 border-amber-500 text-white'
+                          : 'bg-stone-950/70 border-stone-800 text-stone-300'
+                      }`}
+                    >
+                      <span className="font-semibold line-clamp-1">
+                        {q.title}
+                      </span>
+                      {srs === 'mastered' && (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      )}
+                      {srs === 'review' && (
+                        <Target className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">
+                    {quizPhase === 'plan'
+                      ? 'Schritt 1/2: Plan wählen'
+                      : quizPhase === 'move'
+                      ? 'Schritt 2/2: Schlüsselzug spielen!'
+                      : 'Gemeistert!'}
+                  </span>
+                  <span className="text-stone-400">
+                    Du spielst:{' '}
+                    <strong>
+                      {currentQuiz.side === 'white' ? 'Weiß' : 'Schwarz'}
+                    </strong>
+                  </span>
+                </div>
+                <p className="text-sm font-bold text-white">
+                  {currentQuiz.question}
+                </p>
+                <div className="space-y-2">
+                  {currentQuiz.options.map((opt) => {
+                    const isPicked = chosenOptionId === opt.id;
+                    let cls =
+                      'bg-stone-900 border-stone-700 hover:border-amber-400 text-stone-200';
+                    if (isPicked && opt.correct)
+                      cls =
+                        'bg-emerald-950/60 border-emerald-500 text-emerald-200';
+                    else if (isPicked && !opt.correct)
+                      cls = 'bg-rose-950/60 border-rose-500 text-rose-200';
+                    return (
+                      <button
+                        key={opt.id}
+                        onClick={() => handleQuizOptionClick(opt)}
+                        disabled={quizPhase !== 'plan'}
+                        className={`w-full text-left p-3 rounded-xl border transition ${cls}`}
+                      >
+                        <strong className="uppercase mr-1.5">{opt.id})</strong>
+                        {opt.text}
+                      </button>
+                    );
+                  })}
+                </div>
+                {quizPhase === 'move' && (
+                  <div className="flex items-center justify-between pt-2 border-t border-stone-800">
+                    <span className="text-emerald-300 font-semibold">
+                      Spiele jetzt den Schlüsselzug auf dem Brett!
+                    </span>
+                    <button
+                      onClick={() => setShowQuizHint(true)}
+                      className="px-2.5 py-1 rounded-lg bg-stone-800 text-amber-300 font-medium"
+                    >
+                      Tipp (Pfeil)
+                    </button>
+                  </div>
+                )}
+                {quizPhase === 'done' && (
+                  <div className="flex justify-end">
+                    <button
+                      onClick={() => {
+                        const idx = filteredQuizzes.findIndex(
+                          (q) => q.id === currentQuiz.id
+                        );
+                        const next =
+                          filteredQuizzes[(idx + 1) % filteredQuizzes.length];
+                        if (next) setSelectedQuizId(next.id);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+                    >
+                      Nächste Aufgabe →
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================
+              MODUS 3: SCHNELL-DRILLS (Blunder Preventer + Solitaire Chess)
+              ========================================================= */}
+          {mode === 'drills' && (
+            <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 space-y-4">
+              <div className="flex gap-2 border-b border-stone-800 pb-3">
+                <button
+                  onClick={() => setDrillSubMode('blunder')}
+                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                    drillSubMode === 'blunder'
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-stone-800 text-stone-300'
+                  }`}
+                >
+                  ⚡ Blunder Preventer (A vs. B)
+                </button>
+                <button
+                  onClick={() => setDrillSubMode('solitaire')}
+                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                    drillSubMode === 'solitaire'
+                      ? 'bg-amber-500 text-stone-950'
+                      : 'bg-stone-800 text-stone-300'
+                  }`}
+                >
+                  ♟️ Solitaire Chess (Guess the Move)
+                </button>
+              </div>
+
+              {drillSubMode === 'blunder' ? (
+                <div className="space-y-4 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-rose-300">
+                      Aufgabe {(bpIndex % BLUNDER_PREVENTER_DRILLS.length) + 1}{' '}
+                      / {BLUNDER_PREVENTER_DRILLS.length} • {currentBp.rating}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-stone-800 text-emerald-300 font-bold">
+                      Treffer: {bpScore.right}/{bpScore.total}
+                    </span>
                   </div>
 
-                  {currentBookChapter.sections.map((sec, sIdx) => (
-                    <div
-                      key={sIdx}
-                      className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3"
-                    >
-                      <h4 className="text-sm font-bold text-amber-300">
-                        {sec.heading}
-                      </h4>
-                      <p className="text-slate-200 leading-relaxed">
-                        {sec.body}
-                      </p>
+                  <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
+                    <h3 className="text-sm font-bold text-white">
+                      {currentBp.title}
+                    </h3>
+                    <p className="text-stone-300">
+                      Auf dem Brett sind zwei Züge markiert (
+                      <strong className="text-blue-400">Blau = A</strong> und{' '}
+                      <strong className="text-orange-400">Orange = B</strong>).
+                      Einer ist stark, der andere ein schwerer Patzer! Welcher
+                      Zug ist sicher?
+                    </p>
 
-                      {sec.keyTakeaway && (
-                        <div className="p-3 rounded-xl bg-emerald-950/35 border border-emerald-500/40 text-emerald-200 flex items-start gap-2">
-                          <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
-                          <span>
-                            <strong>Merksatz:</strong> {sec.keyTakeaway}
-                          </span>
-                        </div>
-                      )}
-
-                      {sec.diagram && (
-                        <div className="p-3.5 rounded-xl bg-indigo-950/30 border border-indigo-500/40 space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-bold text-indigo-300">
-                              {sec.diagram.title}
-                            </span>
-                            <button
-                              onClick={() => jumpToBookMove(sec.diagram, 0)}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1"
-                            >
-                              <Play className="w-3 h-3" />
-                              Auf Brett laden
-                            </button>
-                          </div>
-
-                          {/* Klickbare Züge direkt im Buchtext! */}
-                          <div className="flex flex-wrap gap-1.5">
-                            {sec.diagram.moves.map((mv, mIdx) => {
-                              const isActiveMove =
-                                activeBookDiagram?.title === sec.diagram.title &&
-                                bookMoveIdx === mIdx + 1;
-                              return (
-                                <button
-                                  key={mIdx}
-                                  onClick={() =>
-                                    jumpToBookMove(sec.diagram, mIdx + 1)
-                                  }
-                                  className={`px-2 py-1 rounded-md font-mono text-xs transition ${
-                                    isActiveMove
-                                      ? 'bg-indigo-500 text-white font-bold shadow'
-                                      : 'bg-slate-900 hover:bg-slate-800 text-indigo-200 border border-slate-700'
-                                  }`}
-                                >
-                                  {mIdx % 2 === 0
-                                    ? `${Math.floor(mIdx / 2) + 1}. `
-                                    : ''}
-                                  {mv}
-                                </button>
-                              );
-                            })}
-                          </div>
-                          <p className="text-[11px] text-slate-300">
-                            {sec.diagram.caption}
-                          </p>
-                        </div>
-                      )}
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      {['A', 'B'].map((optKey) => {
+                        const opt =
+                          optKey === 'A'
+                            ? currentBp.optionA
+                            : currentBp.optionB;
+                        const isSafe = currentBp.safeOption === optKey;
+                        let cls =
+                          optKey === 'A'
+                            ? 'bg-blue-950/40 border-blue-500/60 hover:bg-blue-900/50 text-blue-200'
+                            : 'bg-orange-950/40 border-orange-500/60 hover:bg-orange-900/50 text-orange-200';
+                        if (bpAnswered) {
+                          cls = isSafe
+                            ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200'
+                            : 'bg-rose-950/70 border-rose-500 text-rose-200';
+                        }
+                        return (
+                          <button
+                            key={optKey}
+                            disabled={Boolean(bpAnswered)}
+                            onClick={() => {
+                              setBpAnswered(optKey);
+                              setBpScore((s) => ({
+                                right: s.right + (isSafe ? 1 : 0),
+                                total: s.total + 1
+                              }));
+                            }}
+                            className={`p-3.5 rounded-xl border-2 font-extrabold text-sm transition ${cls}`}
+                          >
+                            Option {optKey}: {opt.label}
+                          </button>
+                        );
+                      })}
                     </div>
-                  ))}
 
-                  {/* Kapitel-Checkliste & Gelesen-Button */}
-                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
-                    <div className="font-bold text-emerald-400">
-                      Checkliste für deine nächste Partie:
-                    </div>
-                    <ul className="list-disc pl-4 space-y-1 text-slate-200">
-                      {currentBookChapter.checklist.map((item, i) => (
-                        <li key={i}>{item}</li>
-                      ))}
-                    </ul>
-                    <div className="pt-2 flex justify-end">
+                    {bpAnswered && (
+                      <div className="p-3 rounded-xl bg-stone-900 border border-stone-700 space-y-2">
+                        <div
+                          className={`font-bold ${
+                            bpAnswered === currentBp.safeOption
+                              ? 'text-emerald-400'
+                              : 'text-rose-400'
+                          }`}
+                        >
+                          {bpAnswered === currentBp.safeOption
+                            ? 'Stark! Patzer vermieden!'
+                            : 'Achtung – das war der Patzer!'}
+                        </div>
+                        <p className="text-stone-200 leading-relaxed">
+                          {currentBp.explanation}
+                        </p>
+                        <button
+                          onClick={() => setBpIndex((i) => i + 1)}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+                        >
+                          Nächster Blitz-Drill →
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-amber-300 font-bold">
+                      Punkte: {solPoints} / {solMaxPoints}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 font-extrabold">
+                      Performance-Elo: {perfElo}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    {SOLITAIRE_GAMES.map((sg) => (
                       <button
-                        onClick={() => toggleChapterRead(currentBookChapter.id)}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
-                          readChapters.includes(currentBookChapter.id)
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                        key={sg.id}
+                        onClick={() => setSelectedSolitaireId(sg.id)}
+                        className={`p-2.5 rounded-xl border text-left transition ${
+                          sg.id === currentSolitaire.id
+                            ? 'bg-amber-950/40 border-amber-500 text-white'
+                            : 'bg-stone-950 border-stone-800 text-stone-300'
                         }`}
                       >
-                        <CheckCircle2 className="w-4 h-4" />
-                        {readChapters.includes(currentBookChapter.id)
-                          ? 'Kapitel abgeschlossen'
-                          : 'Als gelesen markieren'}
+                        <div className="font-bold">{sg.title}</div>
+                        <div className="text-[11px] text-stone-400">
+                          {sg.subtitle}
+                        </div>
                       </button>
+                    ))}
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-2.5">
+                    <p className="text-stone-200">
+                      Finde den nächsten Zug des Großmeisters direkt auf dem
+                      Brett! 1. Versuch = <strong>3 Punkte</strong>, weiterer
+                      Versuch = <strong>1 Punkt</strong>.
+                    </p>
+                    <div className="flex items-center justify-between">
+                      <span className="text-stone-400">
+                        Zug {solStep} / {currentSolitaire.moves.length}
+                      </span>
+                      {solStep < currentSolitaire.moves.length && (
+                        <button
+                          onClick={() => {
+                            const expected = currentSolitaire.moves[solStep];
+                            setSolMaxPoints((m) => m + 3);
+                            setSolAttempts(0);
+                            const g = new Chess(game.fen());
+                            const mv = g.move(expected);
+                            if (mv) {
+                              setGame(g);
+                              setFen(g.fen());
+                              setMoveHistory((p) => [...p, mv.san]);
+                              const nextStep = solStep + 1;
+                              setSolStep(nextStep);
+                              setFeedback({
+                                type: 'info',
+                                text: `Meisterzug war ${mv.san}.`
+                              });
+                              if (nextStep < currentSolitaire.moves.length) {
+                                const replySan = currentSolitaire.moves[nextStep];
+                                setTimeout(() => {
+                                  const rb = new Chess(g.fen());
+                                  const rm = rb.move(replySan);
+                                  if (rm) {
+                                    setGame(rb);
+                                    setFen(rb.fen());
+                                    setMoveHistory((p) => [...p, rm.san]);
+                                    setSolStep(nextStep + 1);
+                                  }
+                                }, 380);
+                              }
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-300 font-bold"
+                        >
+                          Meisterzug zeigen
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
               )}
             </div>
-          ) : activeArea === 'masters' ? (
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-4">
-              <div>
-                <h2 className="text-base font-bold text-rose-400 flex items-center gap-2">
-                  <Crown className="w-5 h-5" />
-                  Meisterpartien-Replay (Nur rote Pfeile)
+          )}
+
+          {/* =========================================================
+              MODUS 4: LEHRBUCH (8 Kapitel)
+              ========================================================= */}
+          {mode === 'book' && (
+            <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 pb-3">
+                <h2 className="text-base font-bold text-indigo-300 flex items-center gap-2">
+                  <BookOpen className="w-5 h-5" />
+                  Interaktives Lehrbuch
                 </h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  Spiele die Züge der Großmeister direkt auf dem Brett nach –
-                  der rote Pfeil zeigt den nächsten Meisterzug.
-                </p>
+                <span className="px-2.5 py-1 rounded-lg bg-indigo-500/15 text-indigo-300 text-xs font-bold">
+                  {readChapters.length}/{CHESS_BOOK_CHAPTERS.length} gelesen
+                </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 max-h-64 overflow-y-auto pr-1">
-                {UNIFIED_MASTER_GAMES.map((gm) => (
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {CHESS_BOOK_CHAPTERS.map((ch) => (
                   <button
-                    key={gm.id}
-                    onClick={() => setSelectedMasterGameId(gm.id)}
-                    className={`p-3 rounded-xl border text-left transition ${
-                      gm.id === currentMasterGame.id
-                        ? 'bg-rose-950/40 border-rose-500/50 text-white'
-                        : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                    key={ch.id}
+                    onClick={() => setSelectedChapterId(ch.id)}
+                    className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium border flex items-center gap-1.5 ${
+                      ch.id === currentChapter.id
+                        ? 'bg-indigo-600 border-indigo-400 text-white'
+                        : 'bg-stone-950 border-stone-800 text-stone-300'
                     }`}
                   >
-                    <div className="font-semibold text-sm">{gm.title}</div>
-                    <div className="text-xs text-slate-400">{gm.subtitle}</div>
+                    <span>Kap. {ch.number}</span>
+                    {readChapters.includes(ch.id) && (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    )}
                   </button>
                 ))}
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-2">
-                <div className="flex justify-between text-slate-400">
-                  <span>
-                    Fortschritt: Zug {masterMoveIndex} /{' '}
-                    {currentMasterGame.moves.length}
-                  </span>
-                  {currentMasterGame.moves[masterMoveIndex] && (
-                    <span className="text-rose-400 font-semibold">
-                      Nächster Zug: {currentMasterGame.moves[masterMoveIndex]}
-                    </span>
-                  )}
+              <div className="space-y-4 max-h-[580px] overflow-y-auto pr-1 text-xs leading-relaxed">
+                <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-1.5">
+                  <div className="text-indigo-300 font-semibold">
+                    Kapitel {currentChapter.number} • {currentChapter.authors}
+                  </div>
+                  <h3 className="text-base font-extrabold text-white">
+                    {currentChapter.title}
+                  </h3>
+                  <p className="text-stone-200">{currentChapter.intro}</p>
                 </div>
-                {currentMasterGame.comments?.[masterMoveIndex] && (
-                  <p className="text-amber-300 leading-relaxed pt-1 border-t border-slate-800">
-                    {currentMasterGame.comments[masterMoveIndex]}
-                  </p>
-                )}
+
+                {currentChapter.sections.map((sec, idx) => (
+                  <div
+                    key={idx}
+                    className="p-4 rounded-xl bg-stone-950/80 border border-stone-800 space-y-2.5"
+                  >
+                    <h4 className="text-sm font-bold text-amber-300">
+                      {sec.heading}
+                    </h4>
+                    <p className="text-stone-200">{sec.body}</p>
+                    {sec.keyTakeaway && (
+                      <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/40 text-emerald-200">
+                        <strong>Merksatz:</strong> {sec.keyTakeaway}
+                      </div>
+                    )}
+                    {sec.diagram && (
+                      <div className="p-3 rounded-xl bg-indigo-950/30 border border-indigo-500/40 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-indigo-300">
+                            {sec.diagram.title}
+                          </span>
+                          <button
+                            onClick={() => jumpToBookMove(sec.diagram, 0)}
+                            className="px-2 py-1 rounded bg-indigo-600 text-white text-[11px] font-bold flex items-center gap-1"
+                          >
+                            <Play className="w-3 h-3" />
+                            Laden
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {sec.diagram.moves.map((mv, mIdx) => (
+                            <button
+                              key={mIdx}
+                              onClick={() =>
+                                jumpToBookMove(sec.diagram, mIdx + 1)
+                              }
+                              className={`px-2 py-1 rounded font-mono text-xs ${
+                                activeBookDiagram?.title ===
+                                  sec.diagram.title &&
+                                bookMoveIdx === mIdx + 1
+                                  ? 'bg-indigo-500 text-white font-bold'
+                                  : 'bg-stone-900 text-indigo-200 border border-stone-700'
+                              }`}
+                            >
+                              {mIdx % 2 === 0
+                                ? `${Math.floor(mIdx / 2) + 1}. `
+                                : ''}
+                              {mv}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+                <div className="flex justify-end">
+                  <button
+                    onClick={() =>
+                      setReadChapters((prev) =>
+                        prev.includes(currentChapter.id)
+                          ? prev.filter((id) => id !== currentChapter.id)
+                          : [...prev, currentChapter.id]
+                      )
+                    }
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                      readChapters.includes(currentChapter.id)
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-stone-800 text-stone-200'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    {readChapters.includes(currentChapter.id)
+                      ? 'Abgeschlossen'
+                      : 'Als gelesen markieren'}
+                  </button>
+                </div>
               </div>
             </div>
-          ) : (
-            <>
-              {currentCategory?.categoryGuide && (
-                <div className="bg-indigo-950/35 border border-indigo-500/35 rounded-2xl p-3.5 text-xs space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="font-bold text-indigo-300 flex items-center gap-1.5">
-                      <BookOpen className="w-4 h-4 shrink-0" />
-                      <span>{currentCategory.categoryGuide.title}</span>
+          )}
+
+          {/* =========================================================
+              MODUS 5: EIGENE PARTIEN (FEHLER-SCANNER) & PGN-STUDIEN
+              ========================================================= */}
+          {mode === 'pgn' && (
+            <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 space-y-4">
+              <div className="flex gap-2 border-b border-stone-800 pb-3">
+                <button
+                  onClick={() => setPgnSubTab('blunders')}
+                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                    pgnSubTab === 'blunders'
+                      ? 'bg-cyan-600 text-white'
+                      : 'bg-stone-800 text-stone-300'
+                  }`}
+                >
+                  🔍 Eigene Partien → Fehler-Trainer ({blunderPuzzles.length})
+                </button>
+                <button
+                  onClick={() => setPgnSubTab('studies')}
+                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                    pgnSubTab === 'studies'
+                      ? 'bg-amber-500 text-stone-950'
+                      : 'bg-stone-800 text-stone-300'
+                  }`}
+                >
+                  📚 PGN-Studien ({customPgnLessons.length})
+                </button>
+              </div>
+
+              {pgnSubTab === 'blunders' ? (
+                <div className="space-y-4 text-xs">
+                  <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-2.5">
+                    <div className="font-bold text-cyan-300">
+                      Eigene chess.com / Lichess Partie automatisch auf Patzer scannen:
                     </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-stone-400">Deine Farbe:</span>
+                      <button
+                        onClick={() => setScanSide('white')}
+                        className={`px-2.5 py-1 rounded-lg font-bold ${
+                          scanSide === 'white'
+                            ? 'bg-stone-100 text-stone-950'
+                            : 'bg-stone-800 text-stone-300'
+                        }`}
+                      >
+                        Weiß
+                      </button>
+                      <button
+                        onClick={() => setScanSide('black')}
+                        className={`px-2.5 py-1 rounded-lg font-bold ${
+                          scanSide === 'black'
+                            ? 'bg-stone-600 text-white'
+                            : 'bg-stone-800 text-stone-300'
+                        }`}
+                      >
+                        Schwarz
+                      </button>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={scanPgnInput}
+                      onChange={(e) => setScanPgnInput(e.target.value)}
+                      placeholder="Kopiere hier deine komplette PGN-Partie von chess.com oder Lichess hinein..."
+                      className="w-full rounded-xl bg-stone-900 border border-stone-700 p-2.5 font-mono text-xs text-stone-100"
+                    />
+                    {scanError && (
+                      <div className="p-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-rose-200">
+                        {scanError}
+                      </div>
+                    )}
                     <button
-                      onClick={() => setShowCatGuide((s) => !s)}
-                      className="text-[11px] text-indigo-300 hover:underline shrink-0"
+                      onClick={handleScanOwnGame}
+                      className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold flex items-center gap-1.5"
                     >
-                      {showCatGuide ? 'Ausblenden' : 'Lerntext lesen'}
+                      <Search className="w-3.5 h-3.5" />
+                      Patzer automatisch finden & trainieren
                     </button>
                   </div>
-                  {showCatGuide && (
-                    <div className="space-y-2 text-slate-200 leading-relaxed">
-                      <p>{currentCategory.categoryGuide.summary}</p>
-                      {currentCategory.categoryGuide.rules?.length > 0 && (
-                        <ul className="list-disc pl-4 space-y-1 text-indigo-200/90">
-                          {currentCategory.categoryGuide.rules.map((r, i) => (
-                            <li key={i}>{r}</li>
-                          ))}
-                        </ul>
+
+                  {blunderPuzzles.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto">
+                        {blunderPuzzles.map((bp) => (
+                          <div
+                            key={bp.id}
+                            className={`p-2.5 rounded-xl border flex items-start justify-between gap-2 ${
+                              bp.id === currentBlunderPuzzle?.id
+                                ? 'bg-cyan-950/40 border-cyan-500 text-white'
+                                : 'bg-stone-950 border-stone-800 text-stone-300'
+                            }`}
+                          >
+                            <button
+                              onClick={() => setSelectedBlunderId(bp.id)}
+                              className="text-left flex-1"
+                            >
+                              <div className="font-semibold line-clamp-2">
+                                {bp.title}
+                              </div>
+                            </button>
+                            <button
+                              onClick={() =>
+                                setBlunderPuzzles((prev) =>
+                                  prev.filter((x) => x.id !== bp.id)
+                                )
+                              }
+                              className="text-stone-500 hover:text-rose-400"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      {currentBlunderPuzzle && (
+                        <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 text-stone-200">
+                          {currentBlunderPuzzle.explanation}
+                        </div>
                       )}
                     </div>
                   )}
                 </div>
-              )}
-
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
-                <div className="text-xs font-semibold text-slate-400 mb-2 flex items-center justify-between">
-                  <span>
-                    Stellungen in diesem Reiter ({categoryLessons.length})
-                  </span>
-                  <span className="text-emerald-400">
-                    {
-                      UNIFIED_CATEGORIES.find(
-                        (c) => c.id === selectedCategoryId
-                      )?.badge
-                    }
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
-                  {categoryLessons.map((lesson) => {
-                    const isCurrent = lesson.id === currentLesson?.id;
-                    return (
-                      <div
-                        key={lesson.id}
-                        className={`rounded-xl border p-2.5 text-xs transition flex items-start justify-between gap-2 ${
-                          isCurrent
-                            ? 'bg-emerald-950/40 border-emerald-500/60 text-white'
-                            : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
-                        }`}
-                      >
-                        <button
-                          onClick={() => setSelectedLessonId(lesson.id)}
-                          className="text-left flex-1"
+              ) : (
+                <div className="space-y-3 text-xs">
+                  <button
+                    onClick={() => setShowPgnModal(true)}
+                    className="px-3 py-2 rounded-xl bg-amber-500 text-stone-950 font-bold flex items-center gap-1.5"
+                  >
+                    <Upload className="w-4 h-4" />+ Lichess-Studie (.pgn) importieren
+                  </button>
+                  {customPgnLessons.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {customPgnLessons.map((l) => (
+                        <div
+                          key={l.id}
+                          className={`p-2.5 rounded-xl border flex justify-between gap-2 ${
+                            l.id === currentPgnLesson?.id
+                              ? 'bg-amber-950/40 border-amber-500 text-white'
+                              : 'bg-stone-950 border-stone-800 text-stone-300'
+                          }`}
                         >
-                          <div className="font-semibold line-clamp-2">
-                            {lesson.title}
-                          </div>
-                          <div className="text-[11px] text-slate-400 mt-0.5">
-                            {lesson.rating} •{' '}
-                            {lesson.side === 'white' ? 'Weiß' : 'Schwarz'}
-                          </div>
-                        </button>
-                        {lesson.isCustomImport && (
                           <button
-                            onClick={() => handleDeleteCustomLesson(lesson.id)}
-                            title="Importierte Lektion löschen"
-                            className="text-slate-500 hover:text-rose-400 p-1"
+                            onClick={() => setSelectedPgnId(l.id)}
+                            className="text-left flex-1 font-semibold"
+                          >
+                            {l.title}
+                          </button>
+                          <button
+                            onClick={() =>
+                              setCustomPgnLessons((p) =>
+                                p.filter((x) => x.id !== l.id)
+                              )
+                            }
+                            className="text-stone-500 hover:text-rose-400"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {currentLesson && (
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex-1 flex flex-col gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[11px] font-medium">
-                          {currentLesson.rating}
-                        </span>
-                        {currentLesson.goalLabel && (
-                          <span
-                            className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
-                              currentLesson.goalType === 'draw'
-                                ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
-                                : currentLesson.goalType === 'win'
-                                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
-                            }`}
-                          >
-                            {currentLesson.goalLabel}
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-xs text-slate-400">
-                        Zug{' '}
-                        {Math.min(
-                          lessonStep + 1,
-                          currentLesson.mainLine.length
-                        )}{' '}
-                        von {currentLesson.mainLine.length}
-                      </span>
-                    </div>
-                    <h2 className="text-base font-bold mt-1.5">
-                      {currentLesson.title}
-                    </h2>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-2">
-                    <button
-                      onClick={() => setActiveTab('concept')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
-                        activeTab === 'concept'
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-800 text-slate-300'
-                      }`}
-                    >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      Konzept & Lerntext
-                    </button>
-                    <button
-                      onClick={() => setActiveTab('plan')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
-                        activeTab === 'plan'
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-slate-800 text-slate-300'
-                      }`}
-                    >
-                      <Compass className="w-3.5 h-3.5" />
-                      Diagnose & Plan
-                    </button>
-                    <button
-                      onClick={() => setActiveTab('traps')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
-                        activeTab === 'traps'
-                          ? 'bg-rose-600 text-white'
-                          : 'bg-slate-800 text-slate-300'
-                      }`}
-                    >
-                      <ShieldAlert className="w-3.5 h-3.5" />
-                      Abtausch & Fallen
-                    </button>
-                    <button
-                      onClick={() => setActiveTab('arrows')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 ${
-                        activeTab === 'arrows'
-                          ? 'bg-sky-600 text-white'
-                          : 'bg-slate-800 text-slate-300'
-                      }`}
-                    >
-                      <Lightbulb className="w-3.5 h-3.5" />
-                      Pfeilfarben
-                    </button>
-                  </div>
-
-                  {activeTab === 'concept' && (
-                    <div className="space-y-3 text-xs leading-relaxed">
-                      {currentLesson.conceptGuide ? (
-                        <>
-                          <div className="p-3.5 rounded-xl bg-indigo-950/40 border border-indigo-500/40 space-y-2">
-                            <div className="font-bold text-indigo-300 flex items-center gap-1.5">
-                              <BookOpen className="w-4 h-4 shrink-0" />
-                              <span>{currentLesson.conceptGuide.title}</span>
-                            </div>
-                            <p className="text-slate-100 leading-relaxed">
-                              {currentLesson.conceptGuide.explanation}
-                            </p>
-                          </div>
-
-                          {currentLesson.conceptGuide.rules?.length > 0 && (
-                            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-                              <div className="font-semibold text-amber-400 flex items-center gap-1.5">
-                                <Sparkles className="w-4 h-4" />
-                                Merkregeln für deine Partien
-                              </div>
-                              <ul className="list-disc pl-4 space-y-1.5 text-slate-200">
-                                {currentLesson.conceptGuide.rules.map(
-                                  (rule, idx) => (
-                                    <li key={idx}>{rule}</li>
-                                  )
-                                )}
-                              </ul>
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-slate-300">
-                          {currentLesson.diagnosis}
                         </div>
-                      )}
-                    </div>
-                  )}
-
-                  {activeTab === 'plan' && (
-                    <div className="space-y-3 text-xs leading-relaxed">
-                      <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                        <div className="font-semibold text-emerald-400 mb-1 flex items-center gap-1.5">
-                          <BookOpen className="w-4 h-4" />
-                          Stellungs-Diagnose
-                        </div>
-                        <p className="text-slate-200">
-                          {currentLesson.diagnosis}
-                        </p>
-                      </div>
-
-                      <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
-                        <div className="font-semibold text-amber-400 mb-1.5 flex items-center gap-1.5">
-                          <Sparkles className="w-4 h-4" />
-                          Strategischer Schritt-für-Schritt-Plan
-                        </div>
-                        <ul className="space-y-1.5 text-slate-200">
-                          {currentLesson.planSteps.map((step, i) => (
-                            <li key={i}>{step}</li>
-                          ))}
-                        </ul>
-                      </div>
-
-                      <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-slate-300">
-                        <strong className="text-slate-200">
-                          Bauernstruktur:
-                        </strong>{' '}
-                        {currentLesson.pawnStructure}
-                      </div>
-                    </div>
-                  )}
-
-                  {activeTab === 'traps' && (
-                    <div className="space-y-3 text-xs leading-relaxed">
-                      {currentLesson.trap ? (
-                        <div className="p-3.5 rounded-xl bg-rose-950/35 border border-rose-500/40 space-y-2.5">
-                          <div className="font-bold text-rose-300 flex items-center gap-1.5">
-                            <Swords className="w-4 h-4" />
-                            {currentLesson.trap.title}
-                          </div>
-                          <p className="text-slate-200">
-                            {currentLesson.trap.explanation}
-                          </p>
-                          {currentLesson.trap.refutationLine && (
-                            <div className="flex flex-wrap items-center gap-2 pt-1">
-                              {!trapDemoActive ? (
-                                <button
-                                  onClick={startTrapSimulation}
-                                  className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-medium flex items-center gap-1.5"
-                                >
-                                  <Play className="w-3.5 h-3.5" />
-                                  Falle auf dem Brett abspielen
-                                </button>
-                              ) : (
-                                <>
-                                  <button
-                                    onClick={stepTrapSimulation}
-                                    disabled={
-                                      trapDemoStep >=
-                                      currentLesson.trap.refutationLine.length
-                                    }
-                                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-medium"
-                                  >
-                                    Nächster Widerlegungszug (
-                                    {trapDemoStep}/
-                                    {currentLesson.trap.refutationLine.length})
-                                  </button>
-                                  <button
-                                    onClick={resetCurrentBoard}
-                                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200"
-                                  >
-                                    Zurück zur Lektion
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-slate-400">
-                          Für diese Stellung ist keine spezielle Fallen-Linie hinterlegt.
-                        </p>
-                      )}
-
-                      {currentLesson.alternatives?.length > 0 && (
-                        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                          <div className="font-semibold text-sky-400">
-                            Spielbare Alternativen (werden ebenfalls akzeptiert!)
-                          </div>
-                          {currentLesson.alternatives.map((alt, idx) => (
-                            <div
-                              key={idx}
-                              className="p-2 rounded-lg bg-slate-900 border border-slate-800"
-                            >
-                              <div className="font-semibold text-slate-200">
-                                {alt.move} – {alt.label}
-                              </div>
-                              <p className="text-slate-400 mt-0.5">
-                                {alt.explanation}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {activeTab === 'arrows' && (
-                    <div className="space-y-2 text-xs">
-                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2.5">
-                        <span className="w-3.5 h-3.5 rounded-full bg-emerald-500 shrink-0" />
-                        <div>
-                          <strong className="text-emerald-300">
-                            Grüner Pfeil:
-                          </strong>{' '}
-                          Objektiv bester Plan- oder Technikzug der Hauptlinie.
-                        </div>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2.5">
-                        <span className="w-3.5 h-3.5 rounded-full bg-blue-500 shrink-0" />
-                        <div>
-                          <strong className="text-blue-300">
-                            Blauer / Orangener Pfeil:
-                          </strong>{' '}
-                          Gute, spielbare strategische Alternativen (werden beim Ziehen ebenfalls akzeptiert).
-                        </div>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2.5">
-                        <span className="w-3.5 h-3.5 rounded-full bg-rose-500 shrink-0" />
-                        <div>
-                          <strong className="text-rose-300">
-                            Roter Pfeil:
-                          </strong>{' '}
-                          Meisterpartie-Zug (im Meisterpartien-Modus) oder Widerlegungszug in der Fallen-Simulation.
-                        </div>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2.5">
-                        <span className="w-3.5 h-3.5 rounded-full bg-cyan-500 shrink-0" />
-                        <div>
-                          <strong className="text-cyan-300">
-                            Türkiser Pfeil:
-                          </strong>{' '}
-                          Live-Empfehlung von Stockfish / Offline-Engine bei freien Analyse-Varianten.
-                        </div>
-                      </div>
+                      ))}
                     </div>
                   )}
                 </div>
               )}
-            </>
+            </div>
           )}
         </div>
       </main>
 
-      {/* UNTERVERWANDLUNGS-MODAL (Promotion Picker) */}
+      {/* UNTERVERWANDLUNGS-MODAL */}
       {pendingPromotion && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-xs w-full space-y-4 text-center shadow-2xl">
+          <div className="bg-stone-900 border border-stone-700 rounded-2xl p-5 max-w-xs w-full space-y-4 text-center shadow-2xl">
             <h3 className="text-sm font-bold text-amber-300">
               Bauernumwandlung wählen
             </h3>
@@ -1688,8 +2195,12 @@ export default function App() {
               ].map((opt) => (
                 <button
                   key={opt.key}
-                  onClick={() => handlePromotionChoice(opt.key)}
-                  className="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-100 text-xs font-bold transition"
+                  onClick={() => {
+                    const { from, to } = pendingPromotion;
+                    setPendingPromotion(null);
+                    executeMove(from, to, opt.key);
+                  }}
+                  className="py-2.5 px-3 rounded-xl bg-stone-800 hover:bg-emerald-600 text-stone-100 text-xs font-bold"
                 >
                   {opt.label}
                 </button>
@@ -1697,7 +2208,7 @@ export default function App() {
             </div>
             <button
               onClick={() => setPendingPromotion(null)}
-              className="text-xs text-slate-400 hover:text-white"
+              className="text-xs text-stone-400"
             >
               Abbrechen
             </button>
@@ -1705,94 +2216,63 @@ export default function App() {
         </div>
       )}
 
-      {/* PGN-STUDIEN-IMPORTER MODAL (Schritt 3) */}
-      {showImportModal && (
+      {/* PGN-STUDIEN MODAL */}
+      {showPgnModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-5 space-y-4 shadow-2xl">
+          <div className="bg-stone-900 border border-stone-700 rounded-2xl max-w-xl w-full p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-amber-300 flex items-center gap-2">
-                <Upload className="w-5 h-5" />
+              <h3 className="text-base font-bold text-amber-300">
                 Lichess-Studie / PGN importieren
               </h3>
               <button
-                onClick={() => setShowImportModal(false)}
-                className="text-slate-400 hover:text-white p-1"
+                onClick={() => setShowPgnModal(false)}
+                className="text-stone-400 hover:text-white"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Exportiere eine Lichess-Studie als <strong>.pgn</strong> (inkl.{' '}
-              <code>[FEN "..."]</code>, <code>{'{Kommentaren}'}</code> und{' '}
-              <code>(Nebenvarianten)</code>) und füge sie hier ein. Die
-              Stellungen werden automatisch geprüft und dauerhaft gespeichert.
-            </p>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-300">
-                Ziel-Unterreiter wählen:
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-stone-300">PGN-Text einfügen oder .pgn-Datei laden:</span>
+              <label className="text-amber-400 hover:underline cursor-pointer font-semibold">
+                .pgn Datei wählen
+                <input
+                  type="file"
+                  accept=".pgn,.txt"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    const r = new FileReader();
+                    r.onload = (ev) => setPgnInput(String(ev.target?.result || ''));
+                    r.readAsText(f);
+                  }}
+                  className="hidden"
+                />
               </label>
-              <select
-                value={importCategory}
-                onChange={(e) => setImportCategory(e.target.value)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-slate-100"
-              >
-                {UNIFIED_CATEGORIES.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.area === 'openings'
-                      ? 'Eröffnungen'
-                      : cat.area === 'midgame'
-                      ? 'Mittelspiel'
-                      : 'Endspiel'}{' '}
-                    → {cat.title}
-                  </option>
-                ))}
-              </select>
             </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-slate-300">
-                  PGN-Text einfügen oder .pgn-Datei hochladen:
-                </label>
-                <label className="text-xs text-amber-400 hover:underline cursor-pointer">
-                  .pgn Datei wählen
-                  <input
-                    type="file"
-                    accept=".pgn,.txt"
-                    onChange={handlePgnFileUpload}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-              <textarea
-                rows={7}
-                value={importPgnText}
-                onChange={(e) => setImportPgnText(e.target.value)}
-                placeholder={`[Event "Endspiel-Studie"]\n[FEN "4K3/4P1k1/8/8/8/8/r7/2R5 w - - 0 1"]\n\n1. Rc4 {Brückenbau auf der 4. Reihe!} Ra1 2. Kd7 *`}
-                className="w-full rounded-xl bg-slate-950 border border-slate-700 p-3 text-xs font-mono text-slate-100 focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            {importError && (
-              <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200">
-                {importError}
+            <textarea
+              rows={7}
+              value={pgnInput}
+              onChange={(e) => setPgnInput(e.target.value)}
+              placeholder='[Event "Studie"]&#10;[FEN "..."]&#10;1. Rc4 Ra1 *'
+              className="w-full rounded-xl bg-stone-950 border border-stone-700 p-3 text-xs font-mono text-stone-100"
+            />
+            {pgnError && (
+              <div className="p-2 rounded-lg bg-rose-950/60 text-xs text-rose-200">
+                {pgnError}
               </div>
             )}
-
             <div className="flex justify-end gap-2">
               <button
-                onClick={() => setShowImportModal(false)}
-                className="px-4 py-2 rounded-xl bg-slate-800 text-xs font-medium text-slate-300"
+                onClick={() => setShowPgnModal(false)}
+                className="px-4 py-2 rounded-xl bg-stone-800 text-xs text-stone-300"
               >
                 Abbrechen
               </button>
               <button
-                onClick={handleImportSubmit}
-                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
+                onClick={handlePgnImport}
+                className="px-4 py-2 rounded-xl bg-amber-500 text-stone-950 text-xs font-bold"
               >
-                In App importieren
+                Importieren
               </button>
             </div>
           </div>
