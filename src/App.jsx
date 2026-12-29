@@ -71,6 +71,21 @@ const LS_GAME_REVIEW = 'schach_v4_game_review';
 const LS_GAME_ARCHIVE = 'schach_v4_game_archive';
 const LS_THEME = BOARD_THEME_STORAGE_KEY;
 
+// Automatische Migration älterer schach_v3_*-Schlüssel falls schach_v4_* noch leer ist
+const readMigratedJson = (v4Key, fallback) => {
+  try {
+    const raw4 = localStorage.getItem(v4Key);
+    if (raw4 !== null) return JSON.parse(raw4);
+    const v3Key = v4Key.replace('schach_v4_', 'schach_v3_');
+    const raw3 = localStorage.getItem(v3Key);
+    if (raw3 !== null) {
+      localStorage.setItem(v4Key, raw3);
+      return JSON.parse(raw3);
+    }
+  } catch {}
+  return fallback;
+};
+
 // Leitner / SM-2 Intervalle in Tagen: Box 1 -> 1d, Box 2 -> 3d, Box 3 -> 7d, Box 4 -> 21d
 const SRS_INTERVAL_DAYS = [0, 1, 3, 7, 21];
 
@@ -134,13 +149,7 @@ export default function App() {
   const [selectedSparringId, setSelectedSparringId] = useState(
     SPARRING_ENDGAMES[0].id
   );
-  const [sparringDone, setSparringDone] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(LS_SPARRING_DONE) || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [sparringDone, setSparringDone] = useState(() => readMigratedJson(LS_SPARRING_DONE, []));
   const [isEngineThinking, setIsEngineThinking] = useState(false);
   const [blunderAlert, setBlunderAlert] = useState(null);
   const [showSparringHint, setShowSparringHint] = useState(false);
@@ -161,34 +170,16 @@ export default function App() {
   const [showQuizHint, setShowQuizHint] = useState(false);
   const [showPlanHint, setShowPlanHint] = useState(false);
   const [quizStreak, setQuizStreak] = useState(0);
-  const [quizSrs, setQuizSrs] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(LS_QUIZ_SRS) || '{}');
-    } catch {
-      return {};
-    }
-  });
-  const [woodpecker, setWoodpecker] = useState(() => {
-    try {
-      return (
-        JSON.parse(localStorage.getItem(LS_WOODPECKER) || 'null') || {
-          cycle: 1,
-          solvedIds: [],
-          correctFirstTry: 0,
-          bestTimeSec: null,
-          active: false
-        }
-      );
-    } catch {
-      return {
-        cycle: 1,
-        solvedIds: [],
-        correctFirstTry: 0,
-        bestTimeSec: null,
-        active: false
-      };
-    }
-  });
+  const [quizSrs, setQuizSrs] = useState(() => readMigratedJson(LS_QUIZ_SRS, {}));
+  const [woodpecker, setWoodpecker] = useState(() =>
+    readMigratedJson(LS_WOODPECKER, {
+      cycle: 1,
+      solvedIds: [],
+      correctFirstTry: 0,
+      bestTimeSec: null,
+      active: false
+    })
+  );
   const [wpElapsedSec, setWpElapsedSec] = useState(0);
 
   // --- DRILLS & SOLITAIRE STATE ---
@@ -213,13 +204,7 @@ export default function App() {
   );
   const [activeBookDiagram, setActiveBookDiagram] = useState(null);
   const [bookMoveIdx, setBookMoveIdx] = useState(0);
-  const [readChapters, setReadChapters] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(LS_BOOK_READ) || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [readChapters, setReadChapters] = useState(() => readMigratedJson(LS_BOOK_READ, []));
 
   // --- EIGENE PARTIEN + USERNAME IMPORT + ARCHIV + PGN ---
   const [pgnSubTab, setPgnSubTab] = useState('blunders');
@@ -233,41 +218,19 @@ export default function App() {
   const [scanSide, setScanSide] = useState('white');
   const [scanError, setScanError] = useState('');
   const [deepScanProgress, setDeepScanProgress] = useState(null);
+  const deepScanCancelRef = useRef(false);
+  const opponentWaitStartRef = useRef({ fen: '', time: 0 });
 
-  const [gameReview, setGameReview] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(LS_GAME_REVIEW) || 'null');
-    } catch {
-      return null;
-    }
-  });
-  const [gameArchive, setGameArchive] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(LS_GAME_ARCHIVE) || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [gameReview, setGameReview] = useState(() => readMigratedJson(LS_GAME_REVIEW, null));
+  const [gameArchive, setGameArchive] = useState(() => readMigratedJson(LS_GAME_ARCHIVE, []));
   const [activeReviewPly, setActiveReviewPly] = useState(0);
   const [showOwnGameArrow, setShowOwnGameArrow] = useState(false);
   const [isExploringAnalysis, setIsExploringAnalysis] = useState(false);
 
-  const [blunderPuzzles, setBlunderPuzzles] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(LS_BLUNDER_PUZZLES) || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [blunderPuzzles, setBlunderPuzzles] = useState(() => readMigratedJson(LS_BLUNDER_PUZZLES, []));
   const [selectedBlunderId, setSelectedBlunderId] = useState(null);
 
-  const [customPgnLessons, setCustomPgnLessons] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(LS_CUSTOM_PGN) || '[]');
-    } catch {
-      return [];
-    }
-  });
+  const [customPgnLessons, setCustomPgnLessons] = useState(() => readMigratedJson(LS_CUSTOM_PGN, []));
   const [selectedPgnId, setSelectedPgnId] = useState(null);
   const [pgnStep, setPgnStep] = useState(0);
   const [showPgnModal, setShowPgnModal] = useState(false);
@@ -412,16 +375,33 @@ export default function App() {
     }
   };
 
+  // Sauberer Modus-Wechsel (beendet ggf. laufenden Deep-Scan beim Wechsel zu Eröffnungen & setzt freePlayMode zurück)
+  const handleSwitchMode = (nextMode) => {
+    if (nextMode !== mode) {
+      setFreePlayMode(false);
+      setPendingPromotion(null);
+      if (nextMode === 'openings' && deepScanProgress) {
+        deepScanCancelRef.current = true;
+        stockfishRef.current?.endBatchMode();
+        setDeepScanProgress(null);
+      }
+    }
+    setMode(nextMode);
+  };
+
   // Stockfish Init (läuft nur außerhalb des Eröffnungs-Bereichs – maximal 1 aktiver Worker gleichzeitig!)
   useEffect(() => {
     if (isOpeningsMode) {
+      deepScanCancelRef.current = true;
       stockfishRef.current = null;
       return undefined;
     }
     const sf = new StockfishManager();
     stockfishRef.current = sf;
     return () => {
+      deepScanCancelRef.current = true;
       if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
+      sf.endBatchMode();
       sf.destroy();
       stockfishRef.current = null;
     };
@@ -583,6 +563,14 @@ export default function App() {
     }
   }, [mode, currentSparring]);
 
+  // Bei Filterwechsel im Plan-Quiz automatisch auf erste passende Aufgabe springen
+  useEffect(() => {
+    if (mode !== 'quiz' || filteredQuizzes.length === 0) return;
+    if (!filteredQuizzes.some((q) => q.id === selectedQuizId)) {
+      setSelectedQuizId(filteredQuizzes[0].id);
+    }
+  }, [mode, filteredQuizzes, selectedQuizId]);
+
   useEffect(() => {
     if (mode === 'quiz' && currentQuiz) {
       loadBoardPosition(currentQuiz.fen, currentQuiz.side);
@@ -685,7 +673,7 @@ export default function App() {
     });
   }, [fen, mode, isOpeningsMode, currentSparring, freePlayMode, deepScanProgress]);
 
-  // Sparring: Auto-Gegner (wenn aktiv) + Game-Over-Check
+  // Sparring: Auto-Gegner (wenn aktiv) + Game-Over- & Remis-Rettung-Check
   useEffect(() => {
     if (mode !== 'sparring' || !currentSparring || blunderAlert || freePlayMode) return;
     const g = new Chess(fen);
@@ -696,54 +684,94 @@ export default function App() {
     }
 
     const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
-    if (sparringAutoOpponent && g.turn() !== userTurnChar) {
-      setIsEngineThinking(true);
-      if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
-
-      engineMoveTimerRef.current = setTimeout(() => {
-        if (blunderAlert) return;
-        const currentBoard = new Chess(fen);
-        if (currentBoard.isGameOver()) return;
-
-        let moved = null;
-        const legals = currentBoard.moves({ verbose: true });
-        const mistakeChance =
-          sparringDifficulty === 'club' ? 0.35 : sparringDifficulty === 'turnier' ? 0.12 : 0;
-
-        if (
-          Math.random() > mistakeChance &&
-          engineEval?.fen === fen &&
-          engineEval?.bestMove?.from &&
-          engineEval?.bestMove?.to
-        ) {
-          try {
-            moved = currentBoard.move({
-              from: engineEval.bestMove.from,
-              to: engineEval.bestMove.to,
-              promotion: 'q'
-            });
-          } catch {
-            moved = null;
-          }
-        }
-
-        if (!moved && legals.length > 0) {
-          const choice = legals[Math.floor(Math.random() * Math.min(3, legals.length))];
-          moved = currentBoard.move(choice);
-        }
-
-        if (moved) {
-          waitingBlunderCheckRef.current = false;
-          setGame(currentBoard);
-          setFen(currentBoard.fen());
-          setFenHistory((prev) => [...prev, currentBoard.fen()]);
-          setMoveHistory((prev) => [...prev, moved.san]);
-          playMoveSound(Boolean(moved.captured));
-          setIsEngineThinking(false);
-        }
-      }, 620);
+    if (!sparringAutoOpponent || g.turn() === userTurnChar) {
+      opponentWaitStartRef.current = { fen: '', time: 0 };
+      return;
     }
-  }, [fen, mode, currentSparring, sparringAutoOpponent, sparringDifficulty, engineEval, blunderAlert, freePlayMode]);
+
+    setIsEngineThinking(true);
+    if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
+
+    if (opponentWaitStartRef.current.fen !== fen) {
+      opponentWaitStartRef.current = { fen, time: Date.now() };
+    }
+
+    const sfReadyForFen =
+      engineEval?.fen === fen &&
+      Boolean(engineEval?.bestMove?.from && engineEval?.bestMove?.to) &&
+      Boolean(engineEval?.source?.includes('Stockfish'));
+    const sfUnavailable =
+      !stockfishRef.current || !stockfishRef.current.ready || stockfishRef.current.failed;
+    const waitedMs = Date.now() - opponentWaitStartRef.current.time;
+
+    // Auf Stockfish warten (statt nach 620ms auf Stockfish Max blind einen Zufallszug zu ziehen!)
+    const delayMs = sfReadyForFen
+      ? 420
+      : sfUnavailable
+      ? 520
+      : Math.max(250, 2200 - waitedMs);
+
+    engineMoveTimerRef.current = setTimeout(() => {
+      if (blunderAlert) return;
+      const currentBoard = new Chess(fen);
+      if (currentBoard.isGameOver()) return;
+
+      let moved = null;
+      const legals = currentBoard.moves({ verbose: true });
+      const mistakeChance =
+        sparringDifficulty === 'club' ? 0.35 : sparringDifficulty === 'turnier' ? 0.12 : 0;
+
+      if (
+        Math.random() > mistakeChance &&
+        engineEval?.fen === fen &&
+        engineEval?.bestMove?.from &&
+        engineEval?.bestMove?.to
+      ) {
+        try {
+          moved = currentBoard.move({
+            from: engineEval.bestMove.from,
+            to: engineEval.bestMove.to,
+            promotion: 'q'
+          });
+        } catch {
+          moved = null;
+        }
+      }
+
+      if (!moved && legals.length > 0) {
+        const choice = legals[Math.floor(Math.random() * Math.min(3, legals.length))];
+        moved = currentBoard.move(choice);
+      }
+
+      if (moved) {
+        waitingBlunderCheckRef.current = false;
+        setGame(currentBoard);
+        setFen(currentBoard.fen());
+        setFenHistory((prev) => [...prev, currentBoard.fen()]);
+        setMoveHistory((prev) => [...prev, moved.san]);
+        playMoveSound(Boolean(moved.captured));
+        setIsEngineThinking(false);
+
+        // Remis-Rettung auch im Auto-Gegner-Modus sauber als gemeistert werten!
+        const userSign = currentSparring.side === 'white' ? 1 : -1;
+        const evalForUserNow = (engineEval?.numericEval || 0) * userSign;
+        if (
+          currentSparring.goalType === 'draw' &&
+          userMovesCount >= currentSparring.targetMoves &&
+          evalForUserNow >= -1.2 &&
+          !sparringDone.includes(currentSparring.id)
+        ) {
+          markSparringSolved(
+            `Stark verteidigt! ${currentSparring.targetMoves} Züge Remis gegen Stockfish gehalten.`
+          );
+        }
+      }
+    }, delayMs);
+
+    return () => {
+      if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
+    };
+  }, [fen, mode, currentSparring, sparringAutoOpponent, sparringDifficulty, engineEval, blunderAlert, freePlayMode, userMovesCount, sparringDone]);
 
   const markSparringSolved = (msg) => {
     setSparringDone((prev) =>
@@ -897,7 +925,13 @@ export default function App() {
             : pt.classification === 'brilliant' || pt.classification === 'great'
             ? 'success'
             : 'info',
-        text: `Zug ${pt.moveNum} (${pt.san}) • ${meta.symbol} ${meta.label} • Eval ${pt.evalWhite >= 0 ? '+' : ''}${pt.evalWhite}`
+        text: `Zug ${pt.moveNum} (${pt.san}) • ${meta.symbol} ${meta.label}${
+          pt.bestMove &&
+          pt.bestMove !== pt.san &&
+          ['inaccuracy', 'mistake', 'blunder'].includes(pt.classification)
+            ? ` • Besser: ${pt.bestMove}`
+            : ''
+        } • Eval ${pt.evalWhite >= 0 ? '+' : ''}${pt.evalWhite}`
       });
     }
   };
@@ -926,7 +960,13 @@ export default function App() {
     setIsExploringAnalysis(false);
     setShowOwnGameArrow(false);
     if (report.blunders.length > 0) {
-      setBlunderPuzzles((prev) => [...report.blunders, ...prev]);
+      setBlunderPuzzles((prev) => {
+        const seen = new Set(prev.map((p) => `${p.fen}|${p.blunderMove}`));
+        const fresh = report.blunders.filter(
+          (b) => !seen.has(`${b.fen}|${b.blunderMove}`)
+        );
+        return [...fresh, ...prev];
+      });
       setSelectedBlunderId(report.blunders[0].id);
     }
     setFeedback({
@@ -945,8 +985,16 @@ export default function App() {
     }
   };
 
+  const handleCancelDeepScan = () => {
+    deepScanCancelRef.current = true;
+    stockfishRef.current?.endBatchMode();
+    setDeepScanProgress(null);
+    setFeedback({ type: 'info', text: 'Stockfish Deep-Scan abgebrochen.' });
+  };
+
   const handleDeepScan = async () => {
     setScanError('');
+    deepScanCancelRef.current = false;
     setDeepScanProgress({ current: 0, total: 1 });
     try {
       const report = await analyzeOwnGameDeep(
@@ -954,11 +1002,16 @@ export default function App() {
         scanSide,
         stockfishRef.current,
         (current, total) => setDeepScanProgress({ current, total }),
-        5
+        5,
+        () => deepScanCancelRef.current
       );
-      applyGameReport(report);
+      if (!deepScanCancelRef.current) {
+        applyGameReport(report);
+      }
     } catch (err) {
-      setScanError(err.message || 'Fehler beim Stockfish Deep-Scan.');
+      if (!err?.isCancelled && err?.message !== 'DEEP_SCAN_CANCELLED') {
+        setScanError(err.message || 'Fehler beim Stockfish Deep-Scan.');
+      }
     } finally {
       setDeepScanProgress(null);
     }
@@ -1526,7 +1579,7 @@ export default function App() {
                   <button
                     key={nav.id}
                     onMouseEnter={nav.prefetch ? () => import('./openings/OpeningsWorkspace') : undefined}
-                    onClick={() => setMode(nav.id)}
+                    onClick={() => handleSwitchMode(nav.id)}
                     className={`salon-btn shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition cursor-pointer ${
                       mode === nav.id
                         ? `${nav.activeCls} shadow`
@@ -1912,7 +1965,7 @@ export default function App() {
               bpScore={bpScore}
               gameArchive={gameArchive}
               openingStats={openingStats}
-              onNavigate={(target) => setMode(target)}
+              onNavigate={(target) => handleSwitchMode(target)}
               onExportBackup={handleExportBackup}
               onImportBackup={handleImportBackup}
               backupStatus={backupStatus}
@@ -2062,6 +2115,7 @@ export default function App() {
               scanError={scanError}
               onFastScan={handleFastScan}
               onDeepScan={handleDeepScan}
+              onCancelDeepScan={handleCancelDeepScan}
               deepScanProgress={deepScanProgress}
               gameReview={gameReview}
               gameArchive={gameArchive}

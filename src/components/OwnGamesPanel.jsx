@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import {
   Search,
   Upload,
@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { MOVE_CLASS_META } from '../utils/gameBlunderScanner';
 
-export default function OwnGamesPanel({
+const OwnGamesPanel = memo(function OwnGamesPanel({
   pgnSubTab,
   setPgnSubTab,
   // Username Import
@@ -34,6 +34,7 @@ export default function OwnGamesPanel({
   scanError,
   onFastScan,
   onDeepScan,
+  onCancelDeepScan,
   deepScanProgress,
   // Review & Archive
   gameReview,
@@ -210,12 +211,20 @@ export default function OwnGamesPanel({
             )}
 
             {deepScanProgress && (
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px] text-cyan-300 font-bold">
-                  <span>Stockfish Deep-Scan läuft (Tiefe 10)…</span>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-cyan-300 font-bold">
                   <span>
-                    {deepScanProgress.current} / {deepScanProgress.total} Züge
+                    Stockfish Deep-Scan (Tiefe 10): {deepScanProgress.current} /{' '}
+                    {deepScanProgress.total}
                   </span>
+                  {onCancelDeepScan && (
+                    <button
+                      onClick={onCancelDeepScan}
+                      className="px-2 py-0.5 rounded bg-rose-950/80 hover:bg-rose-900 border border-rose-600/60 text-rose-200 text-[10px] font-bold cursor-pointer"
+                    >
+                      Abbrechen
+                    </button>
+                  )}
                 </div>
                 <div className="w-full h-2 rounded-full bg-stone-800 overflow-hidden">
                   <div
@@ -484,11 +493,18 @@ export default function OwnGamesPanel({
                       const meta =
                         MOVE_CLASS_META[pt.classification] ||
                         MOVE_CLASS_META.good;
+                      const showBetter =
+                        pt.bestMove &&
+                        pt.bestMove !== pt.san &&
+                        ['inaccuracy', 'mistake', 'blunder'].includes(
+                          pt.classification
+                        );
                       return (
                         <span
                           className={`px-2.5 py-0.5 rounded-lg border font-extrabold ${meta.badgeClass}`}
                         >
                           {meta.symbol} {meta.label} ({pt.san})
+                          {showBetter ? ` • Besser: ${pt.bestMove}` : ''}
                         </span>
                       );
                     })()}
@@ -632,4 +648,7 @@ export default function OwnGamesPanel({
       )}
     </div>
   );
-}
+});
+
+OwnGamesPanel.displayName = 'OwnGamesPanel';
+export default OwnGamesPanel;

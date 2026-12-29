@@ -380,12 +380,12 @@ export const SPARRING_ENDGAMES = [
     goalType: 'win',
     targetMoves: 12,
     side: 'white',
-    fen: '6k1/5pp1/7p/3P4/3Q4/5q2/5PPP/6K1 w - - 0 34',
-    hintMove: 'gxf3',
+    fen: '6k1/4qpp1/7p/3P4/3Q4/7P/5PP1/6K1 w - - 0 34',
+    hintMove: 'd6',
     blunderThreshold: 2.5,
     concept:
-      'Nimm die freie Dame auf f3 oder begleite deinen d-Freibauern sicher nach d8 – achte immer auf Grundreihen-Schachs!',
-    goalText: 'Gewinne das Damenendspiel sauber.'
+      'Zentralisiere deine Dame und schiebe den Freibauern entschlossen vor (d6!), während das Luftloch h3 deinen König vor Grundreihenmatt schützt – weiche Dauerschachs aktiv mit Gegenschach oder Damentausch aus!',
+    goalText: 'Verwerte den d-Freibauern im Damenendspiel gegen Stockfish.'
   },
   {
     id: 'sp-exchange-down-fortress',

@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { BookOpen, CheckCircle2, Play } from 'lucide-react';
 
-export default function BookPanel({
+const BookPanel = memo(function BookPanel({
   chapters,
   currentChapter,
   setSelectedChapterId,
@@ -119,4 +119,7 @@ export default function BookPanel({
       </div>
     </div>
   );
-}
+});
+
+BookPanel.displayName = 'BookPanel';
+export default BookPanel;

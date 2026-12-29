@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Swords, CheckCircle2, Sparkles, Trophy } from 'lucide-react';
 
-export default function SparringPanel({
+const SparringPanel = memo(function SparringPanel({
   sparringGroup,
   setSparringGroup,
   sparringAutoOpponent,
@@ -230,4 +230,7 @@ export default function SparringPanel({
       </div>
     </div>
   );
-}
+});
+
+SparringPanel.displayName = 'SparringPanel';
+export default SparringPanel;

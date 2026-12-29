@@ -149,7 +149,7 @@ export class StockfishManager {
 
       if ('caches' in window) {
         const cache = await caches.open('stockfish-engine-v1');
-        const cachedResp = await cache.match(sfUrl);
+        const cachedResp = (await cache.match(sfUrl)) || (await caches.match(sfUrl));
         if (cachedResp) {
           scriptText = await cachedResp.text();
         } else {
@@ -364,8 +364,15 @@ export class StockfishManager {
 
   endBatchMode() {
     this.isBatchMode = false;
+    if (this.pendingResolve) {
+      const r = this.pendingResolve;
+      this.pendingResolve = null;
+      this.pendingBest = null;
+      r(null);
+    }
     if (this.worker && this.ready && !this.failed) {
       try {
+        this.worker.postMessage('stop');
         this.worker.postMessage('setoption name MultiPV value 3');
       } catch (_) {}
     }

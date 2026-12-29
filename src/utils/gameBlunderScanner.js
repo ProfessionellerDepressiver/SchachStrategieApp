@@ -295,7 +295,7 @@ export function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
 }
 
 // 2. Echter Stockfish-Deep-Scan (Tiefe 10 pro Stellung mit Fortschrittsbalken!)
-export async function analyzeOwnGameDeep(pgnText, userSide = 'white', stockfishManager, onProgress, maxPuzzles = 5) {
+export async function analyzeOwnGameDeep(pgnText, userSide = 'white', stockfishManager, onProgress, maxPuzzles = 5, shouldCancel = null) {
   if (!pgnText || !pgnText.trim()) {
     throw new Error('Bitte füge zuerst den PGN-Text deiner Partie ein.');
   }
@@ -328,8 +328,18 @@ export async function analyzeOwnGameDeep(pgnText, userSide = 'white', stockfishM
 
   try {
     for (let i = 0; i < total; i++) {
+      if (shouldCancel && shouldCancel()) {
+        const err = new Error('DEEP_SCAN_CANCELLED');
+        err.isCancelled = true;
+        throw err;
+      }
       if (onProgress) onProgress(i + 1, total);
       const res = await stockfishManager.evaluateFenOnce(fens[i], 10);
+      if (!res || (shouldCancel && shouldCancel())) {
+        const err = new Error('DEEP_SCAN_CANCELLED');
+        err.isCancelled = true;
+        throw err;
+      }
       evalsWhite.push(res.numericEval ?? 0);
       if (i < history.length) {
         bestMovesBefore.push(res.bestMove?.san || null);

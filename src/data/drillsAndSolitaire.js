@@ -216,7 +216,7 @@ export const BLUNDER_PREVENTER_DRILLS = [
     title: 'Tarraschs Regel im Turmendspiel',
     rating: '1550 Elo',
     side: 'black',
-    fen: '6k1/5ppp/8/1P6/8/5PP1/r5KP/1R6 b - - 0 32',
+    fen: '6k1/5ppp/8/1P6/8/5PP1/r6P/1R4K1 b - - 0 32',
     optionA: { move: 'Ra8', label: 'Ta8' },
     optionB: { move: 'Kf8', label: 'Kf8' },
     safeOption: 'A',

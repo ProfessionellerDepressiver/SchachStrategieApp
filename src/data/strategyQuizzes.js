@@ -925,7 +925,7 @@ export const STRATEGY_QUIZZES = [
     title: 'Tarraschs goldene Endspiel-Regel: Wohin gehört der Turm?',
     rating: '1500–1750 Elo',
     side: 'black',
-    fen: '6k1/5ppp/8/1P6/8/5PP1/r5KP/1R6 b - - 0 32',
+    fen: '6k1/5ppp/8/1P6/8/5PP1/r6P/1R4K1 b - - 0 32',
     question:
       'Weiß hat einen gefährlichen Freibauern auf b5. Wo steht dein Turm im Turmendspiel am stärksten?',
     options: [

@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Timer } from 'lucide-react';
 
-export default function DrillsPanel({
+const DrillsPanel = memo(function DrillsPanel({
   drillSubMode,
   setDrillSubMode,
   bpIndex,
@@ -186,4 +186,7 @@ export default function DrillsPanel({
       )}
     </div>
   );
-}
+});
+
+DrillsPanel.displayName = 'DrillsPanel';
+export default DrillsPanel;

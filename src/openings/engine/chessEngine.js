@@ -421,8 +421,11 @@ export const createStockfishWorker = async () => {
   // Cache Stockfish script locally so it works offline after the first load
   try {
     if (typeof caches !== 'undefined') {
-      const cache = await caches.open('stockfish-engine-cache-v1');
+      const cache = await caches.open('stockfish-engine-v1');
       let cachedResponse = await cache.match(STOCKFISH_CDN_URL);
+      if (!cachedResponse) {
+        cachedResponse = await caches.match(STOCKFISH_CDN_URL);
+      }
       if (!cachedResponse && !isOffline) {
         const fetched = await fetch(STOCKFISH_CDN_URL, { mode: 'cors' });
         if (fetched && fetched.ok) {

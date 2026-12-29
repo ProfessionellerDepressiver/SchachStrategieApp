@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import {
   Timer,
   Flame,
@@ -8,7 +8,7 @@ import {
   Clock
 } from 'lucide-react';
 
-export default function QuizPanel({
+const QuizPanel = memo(function QuizPanel({
   woodpecker,
   wpElapsedSec,
   totalQuizCount,
@@ -273,4 +273,7 @@ export default function QuizPanel({
       </div>
     </div>
   );
-}
+});
+
+QuizPanel.displayName = 'QuizPanel';
+export default QuizPanel;

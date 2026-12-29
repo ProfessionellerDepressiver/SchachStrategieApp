@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, memo } from 'react';
 import {
   Target,
   Swords,
@@ -12,7 +12,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 
-export default function DashboardPanel({
+const DashboardPanel = memo(function DashboardPanel({
   sparringDoneCount,
   sparringTotal,
   dueQuizCount,
@@ -266,4 +266,7 @@ export default function DashboardPanel({
       </div>
     </div>
   );
-}
+});
+
+DashboardPanel.displayName = 'DashboardPanel';
+export default DashboardPanel;
