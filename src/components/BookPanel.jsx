@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useState, useMemo } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -11,7 +11,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
-  ChevronsRight
+  ChevronsRight,
+  Search
 } from 'lucide-react';
 
 const BookPanel = memo(function BookPanel({
@@ -30,6 +31,24 @@ const BookPanel = memo(function BookPanel({
   onOpenOpeningPack,
   onSparFromCurrentPosition
 }) {
+  const [bookSearch, setBookSearch] = useState('');
+  const searchResults = useMemo(() => {
+    const q = bookSearch.trim().toLowerCase();
+    if (!q) return [];
+    return chapters.filter((ch) => {
+      const hay = [
+        ch.title,
+        ch.area,
+        ch.intro,
+        ...(ch.sections || []).map((s) => `${s.heading} ${s.body} ${s.keyTakeaway || ''}`),
+        ...(ch.checklist || [])
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [chapters, bookSearch]);
+
   const currentIdx = chapters.findIndex((c) => c.id === currentChapter.id);
   const prevChapter = currentIdx > 0 ? chapters[currentIdx - 1] : null;
   const nextChapter =
@@ -175,6 +194,13 @@ const BookPanel = memo(function BookPanel({
           ))}
         </div>
 
+        {isActive && bookMoveIdx > 0 && diagram.moveNotes?.[bookMoveIdx - 1] && (
+          <div className="p-2.5 rounded-lg bg-amber-500/15 border border-amber-400/45 text-amber-100 text-xs sm:text-sm font-semibold leading-snug">
+            💡 Zug {Math.ceil(bookMoveIdx / 2)} ({diagram.moves[bookMoveIdx - 1]}):{' '}
+            {diagram.moveNotes[bookMoveIdx - 1]}
+          </div>
+        )}
+
         {diagram.caption && (
           <p className="text-xs sm:text-sm text-stone-200/90 leading-relaxed">
             {diagram.caption}
@@ -197,6 +223,38 @@ const BookPanel = memo(function BookPanel({
             {readChapters.length}/{chapters.length} gelesen
           </span>
         </div>
+
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={bookSearch}
+            onChange={(e) => setBookSearch(e.target.value)}
+            placeholder="Begriff suchen (z. B. Lucena, Isolani, Prophylaxe, Karlsbad)..."
+            className="w-full rounded-xl bg-stone-950 border border-stone-800 pl-8 pr-3 py-1.5 text-xs text-stone-100 placeholder-stone-500 focus:outline-none focus:border-indigo-400"
+          />
+        </div>
+
+        {bookSearch.trim() && (
+          <div className="flex flex-wrap gap-1.5">
+            {searchResults.length === 0 ? (
+              <span className="text-xs text-stone-400">Kein Kapitel gefunden.</span>
+            ) : (
+              searchResults.map((ch) => (
+                <button
+                  key={ch.id}
+                  onClick={() => {
+                    setSelectedChapterId(ch.id);
+                    setBookSearch('');
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-indigo-950/70 hover:bg-indigo-800/70 border border-indigo-500/50 text-indigo-200 text-xs font-bold cursor-pointer"
+                >
+                  Kap. {ch.number}: {ch.title}
+                </button>
+              ))
+            )}
+          </div>
+        )}
 
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {chapters.map((ch) => (

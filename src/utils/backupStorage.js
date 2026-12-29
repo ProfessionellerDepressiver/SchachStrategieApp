@@ -19,7 +19,8 @@ export const OPENINGS_BACKUP_KEYS = [
   'uom_drill_engine_extras_v1',
   'uom_drill_sessions_v1',
   'uom_drill_active_pack_v1',
-  'uom_drill_submode_v1'
+  'uom_drill_submode_v1',
+  'uom_drill_favorites_v1'
 ];
 
 export const ALL_BACKUP_KEYS = [...STRATEGY_BACKUP_KEYS, ...OPENINGS_BACKUP_KEYS];

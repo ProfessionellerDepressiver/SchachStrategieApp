@@ -30,6 +30,7 @@ export const CHESS_BOOK_CHAPTERS = [
           title: 'Muster-Diagramm: Karlsbader Minderheitsangriff',
           fen: 'r1bq1rk1/pp1n1ppp/2pbpn2/8/3P4/2NBPN2/PP1B1PPP/R2Q1RK1 w - - 0 10',
           moves: ['Rb1', 'Re8', 'b4', 'a6', 'a4', 'e5', 'b5'],
+          moveNotes: ["Tb1! stellt den Turm hinter den b-Bauern, um b4-b5 vorzubereiten.", "Schwarz aktiviert den Turm auf der halboffenen e-Linie.", "b4! startet die Minderheits-Offensive am Damenflügel.", "Schwarz versucht mit ...a6 den Vorstoß b5 abzubremsen.", "a4! stützt b5 dauerhaft ab – Schwarz kann b5 nicht mehr verhindern.", "Schwarz sucht Gegenspiel im Zentrum.", "b5! sprengt die schwarze Bauernkette und erzeugt eine Dauerschwäche auf c6."],
           caption:
             'Klicke auf einen Zug im Text, um die Stellung direkt auf dem Brett zu sehen: Tb1 bereitet b4-b5 vor, ohne dass Schwarz den Damenflügel blockieren kann.'
         }
@@ -77,6 +78,7 @@ export const CHESS_BOOK_CHAPTERS = [
           title: 'Muster-Diagramm: Struktur-Transformation dxc5!',
           fen: 'r2q1rk1/1b2bppp/1pn1pn2/2p5/3P4/2N1BN2/PP3PPP/R1BQ1RK1 w - - 0 11',
           moves: ['dxc5', 'bxc5', 'Qa4', 'Qc7', 'Rfd1', 'Rfd8'],
+          moveNotes: ["dxc5! löst sofort den eigenen Isolani d4 auf!", "Schwarz muss zurückschlagen und bleibt auf einem schwachen c5-Bauern sitzen.", "Da4! greift sofort die neue Schwäche c5 und a7 an.", "Schwarz deckt c5 mit der Dame.", "Tfd1! übernimmt die offene d-Linie mit voller Figurenaktivität.", "Weiß hat die bessere Struktur und dauerhaften Druck auf c5."],
           caption:
             'Durch 1. dxc5! bxc5 hat Weiß seine einzige Schwäche aufgelöst und belagert nun mit Da4 und Tfd1 den neuen schwachen c5-Bauern.'
         }
@@ -124,6 +126,7 @@ export const CHESS_BOOK_CHAPTERS = [
           title: 'Muster-Diagramm: Zentrumssprengung gegen unrochierten König',
           fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 4 5',
           moves: ['d4', 'exd4', 'e5', 'd5', 'Bb5', 'Ne4', 'Nxd4'],
+          moveNotes: ["d4! öffnet sofort das Zentrum gegen den unrochierten schwarzen König.", "Schwarz nimmt an, öffnet aber damit die e-Linie.", "e5! vertreibt den wichtigsten Verteidiger auf f6 mit Tempo.", "Schwarz kontert im Zentrum, um nicht überrannt zu werden.", "Lb5! fesselt Sc6 und erhöht den Druck auf den König e8.", "Der schwarze Springer weicht ins Zentrum aus.", "Sxd4! gewinnt den Bauern mit voller Kontrolle und Initiative zurück."],
           caption:
             'Sofortige Dynamik: 1. d4! exd4 2. e5! verhindert die schwarze Konsolidierung und eröffnet den direkten Angriff.'
         }
@@ -171,6 +174,7 @@ export const CHESS_BOOK_CHAPTERS = [
           title: 'Muster-Diagramm: Prophylaktisches a4! im Spanier',
           fen: 'r1bq1rk1/1pp1bppp/p1np1n2/4p3/4P3/1BP2N2/PP1P1PPP/RNBQR1K1 w - - 2 8',
           moves: ['a4', 'Bg4', 'h3', 'Bh5', 'd3', 'Re8', 'Nbd2'],
+          moveNotes: ["a4! erstickt den gegnerischen Damenflügel-Plan ...b5 sofort im Keim.", "Schwarz sucht Gegenspiel durch die Fesselung auf g4.", "h3! befragt den Läufer sofort und sichert ein Luftloch.", "Der Läufer weicht nach h5 zurück.", "d3 stabilisiert e4 dauerhaft.", "Schwarz stellt den Turm auf die e-Linie.", "Sbd2 leitet das klassische Springer-Manöver über f1 nach g3 ein."],
           caption:
             'Mit 1. a4! verhindert Weiß das schwarze Gegenspiel ...b5 dauerhaft, bevor der eigene Aufbau mit h3, d3 und Sbd2 startet.'
         }
@@ -218,6 +222,7 @@ export const CHESS_BOOK_CHAPTERS = [
           title: 'Muster-Diagramm: Karpows Spanier-Manöver Sf1-g3!',
           fen: 'r1bq1rk1/1pp2ppp/p1np1n2/2b1p3/4P3/2PP1N2/PP1NBPPP/R1BQR1K1 w - - 2 9',
           moves: ['Nf1', 'Re8', 'Ng3', 'h6', 'h3', 'Be6', 'Bf1'],
+          moveNotes: ["Sf1! räumt die Diagonale für den Läufer c1 und startet das Manöver.", "Schwarz verstärkt das Zentrum.", "Sg3! Der Springer steht aktiv und schielt direkt auf das Traumfeld f5.", "Schwarz verhindert Lg5.", "h3! Prophylaxe gegen ...Lg4.", "Schwarz entwickelt den Damenläufer.", "Lf1 harmonisiert die letzten Figuren – maximale Koordination."],
           caption:
             'Der passive Springer d2 wandert über f1 nach g3, öffnet die Diagonale für Lc1 und zielt sofort auf f5!'
         }
@@ -259,6 +264,7 @@ export const CHESS_BOOK_CHAPTERS = [
           title: 'Muster-Diagramm: Das Greek Gift Lxh7+!',
           fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2PB1N2/PP3PPP/R1BQ1RK1 w - - 0 9',
           moves: ['Bxh7+', 'Kxh7', 'Ng5+', 'Kg8', 'Qh5', 'Re8', 'Qxf7+', 'Kh8', 'Qh5+', 'Kg8', 'Qh7+'],
+          moveNotes: ["Lxh7+!! Alle 3 Bedingungen erfüllt: e5 steht, kein Sf6, Sg5+ & Dh5 bereit!", "Schwarz nimmt das Opfer an.", "Sg5+! bringt den zweiten Angreifer mit Tempo ins Spiel.", "Der König muss zurück nach g8.", "Dh5! droht unaufhaltsames Matt auf h7.", "Schwarz schafft dem König ein Fluchtfeld auf f8.", "Dxf7+! räumt f7 mit Schach ab und zerstört jede Verteidigung.", "Der König muss in die Ecke.", "Dh5+ erzwingt die Wiederholung oder Mattnetz.", "Kg8 ist erzwungen.", "Dh7+! – der schwarze König ist hoffnungslos verloren."],
           caption:
             'Ohne Verteidiger auf f6 bricht die schwarze Königsstellung nach 1. Lxh7+! Kxh7 2. Sg5+ Kg8 3. Dh5! sofort zusammen.'
         }
@@ -312,6 +318,7 @@ export const CHESS_BOOK_CHAPTERS = [
           title: 'Muster-Diagramm: Forcierter Damentausch De8+! + De4+!',
           fen: '6k1/6p1/5p1p/1p1q4/1P6/P3QP2/6PP/6K1 w - - 0 35',
           moves: ['Qe8+', 'Kh7', 'Qe4+', 'Qxe4', 'fxe4', 'Kg6', 'Kf2', 'Kf7', 'Ke3'],
+          moveNotes: ["De8+! zwingt den schwarzen König auf die h-Linie.", "Kh7 ist erzwungen.", "De4+!! Erzwingt den Damentausch auf dem durch f3 gedeckten Feld e4.", "Schwarz muss die Damen tauschen.", "fxe4! Weiß hat jetzt einen Freibauern und Mehrbauern im Bauernendspiel.", "Schwarz rennt mit dem König zurück.", "Kf2! Sofort den eigenen König aktivieren.", "Kf7 versucht das Zentrum zu blockieren.", "Ke3! – Weiß gewinnt das Bauernendspiel mühelos."],
           caption:
             'Mit 1. De8+! Kh7 2. De4+! erzwingt Weiß den Damentausch ins elementar gewonnene Bauernendspiel.'
         }
@@ -359,6 +366,7 @@ export const CHESS_BOOK_CHAPTERS = [
           title: 'Muster-Diagramm: Lucena-Brücke (1. Tc4!)',
           fen: '4K3/4P1k1/8/8/8/8/r7/2R5 w - - 0 1',
           moves: ['Rc4', 'Ra1', 'Kd7', 'Rd1+', 'Ke6', 'Re1+', 'Kd6', 'Rd1+', 'Ke5', 'Re1+', 'Re4'],
+          moveNotes: ["Tc4! Der berühmte Brückenbau auf der 4. Reihe!", "Schwarz wartet auf der Grundreihe.", "Kd7! Der König beginnt herauszulaufen.", "Td1+ zwingt den König weiter.", "Ke6! Schrittweise aus der Deckung.", "Te1+ nächstes Schach von hinten.", "Kd6! Weiter im Zickzack.", "Td1+ wieder Schach.", "Ke5! Jetzt ist die 4. Reihe in Reichweite.", "Te1+ das letzte Schach von Schwarz.", "Te4! Die Brücke schließt sich – der Bauer verwandelt unaufhaltsam!"],
           caption:
             'Klicke dich Zug für Zug durch den Brückenbau: Nach 6. Te4! sind alle Schachs vorbei und e8=D gewinnt.'
         }
@@ -402,6 +410,7 @@ export const CHESS_BOOK_CHAPTERS = [
           title: 'Brücken-Diagramm 1: Najdorf Englischer Angriff (6... e5!)',
           fen: 'rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N1B3/PPP2PPP/R2QKB1R b KQkq - 1 6',
           moves: ['e5', 'Nb3', 'Be6', 'f3', 'Be7', 'Qd2', 'O-O', 'O-O-O', 'Nbd7'],
+          moveNotes: ["6... e5! nimmt sofort Raum im Zentrum und vertreibt Sd4.", "Der weiße Springer muss nach b3 weichen.", "7... Le6! entwickelt harmonisch und kontrolliert d5.", "Weiß bereitet Dd2 und den Bauernsturm g4 vor.", "8... Le7 bereitet die kurze Rochade vor.", "Weiß verbindet die Türme für 0-0-0.", "9... 0-0 bringt den König rechtzeitig in Sicherheit.", "Weiß rochiert lang – jetzt beginnt das Wettrennen der Flügel!", "10... Sbd7 vollendet die Entwicklung für ...Tc8 und ...b5."],
           caption:
             'Exakter Übergang aus dem Eröffnungs-Repertoire in das typische Najdorf-Mittelspiel mit entgegengesetzten Rochaden.'
         }
@@ -415,6 +424,7 @@ export const CHESS_BOOK_CHAPTERS = [
           title: 'Brücken-Diagramm 2: Damengambit → Karlsbader Struktur',
           fen: 'rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 0 5',
           moves: ['cxd5', 'exd5', 'Bg5', 'Be7', 'e3', 'c6', 'Bd3', 'Nbd7', 'Qc2'],
+          moveNotes: ["5. cxd5! legt die Karlsbader Bauernstruktur fest.", "Schwarz nimmt zurück und öffnet die halboffene c-Linie für Weiß.", "6. Lg5! entwickelt aktiv und fesselt Sf6.", "Schwarz löst die Fesselung.", "7. e3 öffnet die Diagonale für Lf1.", "Schwarz stützt d5 mit ...c6.", "8. Ld3 stellt den Läufer auf die Angriffsdiagonale b1-h7.", "Schwarz entwickelt den Damenspringer.", "9. Dc2 vollendet den Traumaufbau – ab hier rollt Tb1 & b4-b5!"],
           caption:
             'Mit 5. cxd5! exd5 6. Lg5 und Dc2 gelangst du exakt in die Karlsbader Traumstruktur aus Kapitel 1.'
         }

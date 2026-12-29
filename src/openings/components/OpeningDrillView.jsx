@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Chess } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
-import { BookOpen, GitBranch, Trophy, RotateCcw, Undo2, Eye, ChevronLeft, AlertTriangle, CheckCircle2, Repeat, Layers, Search, Cpu, Activity, Zap, X, Flame, Target, HelpCircle, Shuffle, Upload, Sparkles, RefreshCw, SkipForward, Play, Trash2 } from 'lucide-react';
+import { BookOpen, GitBranch, Trophy, RotateCcw, Undo2, Eye, ChevronLeft, AlertTriangle, CheckCircle2, Repeat, Layers, Search, Cpu, Activity, Zap, X, Flame, Target, HelpCircle, Shuffle, Upload, Sparkles, RefreshCw, SkipForward, Play, Trash2, Star } from 'lucide-react';
 import { playChessSound, cleanFenKey, ENGINE_ARROW_COLOR } from '../utils/audioAndFen';
 import { getBoardTheme } from '../../utils/boardThemes';
 import { analyzePositionPrinciples } from '../engine/chessEngine';
@@ -93,6 +93,26 @@ const OpeningDrillView = ({
     }
   });
   const [sideFilter, setSideFilter] = useState('all');
+  const [favoritePackIds, setFavoritePackIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('uom_drill_favorites_v1');
+      const arr = saved ? JSON.parse(saved) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggleFavoritePack = (packId) => {
+    setFavoritePackIds((prev) => {
+      const next = prev.includes(packId)
+        ? prev.filter((id) => id !== packId)
+        : [packId, ...prev];
+      try {
+        localStorage.setItem('uom_drill_favorites_v1', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
   const [packSearch, setPackSearch] = useState('');
 
   const [drillFilter, setDrillFilter] = useState('all');
@@ -1262,8 +1282,13 @@ const OpeningDrillView = ({
 
   const filteredPackList = useMemo(() => {
     const q = packSearch.trim().toLowerCase();
-    return allPacks.filter((p) => {
-      if (sideFilter !== 'all' && p.side !== sideFilter) return false;
+    const favSet = new Set(favoritePackIds);
+    const matched = allPacks.filter((p) => {
+      if (sideFilter === 'favorites') {
+        if (!favSet.has(p.id)) return false;
+      } else if (sideFilter !== 'all' && p.side !== sideFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -1271,7 +1296,9 @@ const OpeningDrillView = ({
         p.description.toLowerCase().includes(q)
       );
     });
-  }, [allPacks, sideFilter, packSearch]);
+    // Angepinnte Favoriten immer ganz nach oben sortieren!
+    return matched.sort((a, b) => (favSet.has(b.id) ? 1 : 0) - (favSet.has(a.id) ? 1 : 0));
+  }, [allPacks, sideFilter, packSearch, favoritePackIds]);
 
   const getKindBadge = (kind) => {
     if (kind === 'main') return { text: 'Hauptvariante', cls: 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60' };
@@ -1369,8 +1396,9 @@ const OpeningDrillView = ({
           <div className="flex flex-wrap gap-2">
             {[
               { id: 'all', label: 'Alle Farben' },
-              { id: 'white', label: 'Weiß-Repertoire' },
-              { id: 'black', label: 'Schwarz-Repertoire' }
+              { id: 'favorites', label: `★ Mein Repertoire (${favoritePackIds.length})` },
+              { id: 'white', label: 'Weiß' },
+              { id: 'black', label: 'Schwarz' }
             ].map((item) => (
               <button
                 key={item.id}
@@ -1436,15 +1464,36 @@ const OpeningDrillView = ({
                         </span>
                       )}
                     </div>
-                    {pack.isCustom && (
+                    <div className="flex items-center space-x-1">
                       <button
-                        onClick={(e) => { e.stopPropagation(); handleDeleteCustomPack(pack.id); }}
-                        className="p-1 rounded-lg bg-stone-800 hover:bg-red-950 text-stone-400 hover:text-red-300 cursor-pointer"
-                        title="Importiertes Paket löschen"
+                        onClick={(e) => { e.stopPropagation(); toggleFavoritePack(pack.id); }}
+                        className={`p-1 rounded-lg border transition cursor-pointer ${
+                          favoritePackIds.includes(pack.id)
+                            ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
+                            : 'bg-stone-900 border-stone-800 text-stone-500 hover:text-amber-300'
+                        }`}
+                        title={
+                          favoritePackIds.includes(pack.id)
+                            ? 'Aus Mein Repertoire entfernen'
+                            : 'Zu Mein Repertoire (Favoriten) hinzufügen'
+                        }
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Star
+                          className={`w-3.5 h-3.5 ${
+                            favoritePackIds.includes(pack.id) ? 'fill-amber-400' : ''
+                          }`}
+                        />
                       </button>
-                    )}
+                      {pack.isCustom && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleDeleteCustomPack(pack.id); }}
+                          className="p-1 rounded-lg bg-stone-800 hover:bg-red-950 text-stone-400 hover:text-red-300 cursor-pointer"
+                          title="Importiertes Paket löschen"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <h3 className="text-base font-extrabold text-white leading-snug">{pack.name}</h3>
                   <p className="text-xs text-stone-400 leading-relaxed">{pack.description}</p>

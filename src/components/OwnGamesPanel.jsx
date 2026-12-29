@@ -60,6 +60,13 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
   onSaveOpeningAsDrill,
   onSparFromCurrentPosition,
   onPlayBookContinuation,
+  // Schlüsselmomente (Key Moments)
+  keyMoments,
+  activeKeyMoment,
+  keyMomentResult,
+  onStartKeyMoment,
+  onRevealKeyMoment,
+  onCloseKeyMoment,
   // Blunder Puzzles
   blunderPuzzles,
   currentBlunderPuzzle,
@@ -640,6 +647,90 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
             <>
               {/* Eröffnungs-Banner direkt im Analysebrett */}
               {renderOpeningCard(true)}
+
+              {/* SCHLÜSSELMOMENTE-MODUS (Key Moments: Fehler selbst besser spielen!) */}
+              {keyMoments && keyMoments.length > 0 && (
+                <div className="p-3 rounded-xl bg-gradient-to-br from-rose-950/35 to-stone-950 border border-rose-500/40 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-extrabold text-rose-300 flex items-center gap-1.5">
+                      <Target className="w-4 h-4" />
+                      Schlüsselmomente ({keyMoments.length}) – Finde den besseren Zug!
+                    </span>
+                    {activeKeyMoment && onCloseKeyMoment && (
+                      <button
+                        onClick={onCloseKeyMoment}
+                        className="text-[11px] text-stone-400 hover:text-white underline cursor-pointer"
+                      >
+                        Beenden
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {keyMoments.map((km, idx) => {
+                      const isCur = activeKeyMoment?.ply === km.ply;
+                      return (
+                        <button
+                          key={km.ply}
+                          onClick={() => onStartKeyMoment && onStartKeyMoment(km)}
+                          className={`px-2.5 py-1 rounded-lg font-mono text-[11px] font-bold border cursor-pointer transition ${
+                            isCur
+                              ? 'bg-rose-600 border-rose-400 text-white shadow'
+                              : 'bg-stone-900 hover:bg-stone-800 border-stone-700 text-rose-200'
+                          }`}
+                        >
+                          #{idx + 1} Zug {km.moveNum} ({km.san}
+                          {km.classification === 'blunder' ? '??' : '?'})
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {activeKeyMoment && (
+                    <div className="p-2.5 rounded-lg bg-stone-900/90 border border-stone-800 space-y-2">
+                      {!keyMomentResult ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-stone-200 text-[11px]">
+                            In deiner Partie hast du hier{' '}
+                            <strong className="text-rose-400">{activeKeyMoment.san}</strong>{' '}
+                            gespielt (-{activeKeyMoment.drop}). Ziehe jetzt auf dem Brett den besseren Zug!
+                          </span>
+                          <button
+                            onClick={onRevealKeyMoment}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-[11px] shrink-0 cursor-pointer"
+                          >
+                            Vergleich zeigen (Rot vs. Grün)
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span
+                            className={
+                              keyMomentResult.solved
+                                ? 'text-emerald-300 font-bold'
+                                : 'text-amber-200 font-semibold'
+                            }
+                          >
+                            {keyMomentResult.text} (🔴 Dein Zug: {activeKeyMoment.san} • 🟢 Besser: {activeKeyMoment.bestMove || 'Engine'})
+                          </span>
+                          {(() => {
+                            const curIdx = keyMoments.findIndex((x) => x.ply === activeKeyMoment.ply);
+                            const nextKm = curIdx >= 0 ? keyMoments[curIdx + 1] : null;
+                            return nextKm ? (
+                              <button
+                                onClick={() => onStartKeyMoment(nextKm)}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold shrink-0 cursor-pointer"
+                              >
+                                Nächster Moment →
+                              </button>
+                            ) : null;
+                          })()}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

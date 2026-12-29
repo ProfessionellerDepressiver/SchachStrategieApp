@@ -28,6 +28,8 @@ import {
   Pause,
   Maximize2,
   Minimize2,
+  Copy,
+  Check,
   X
 } from 'lucide-react';
 import { SPARRING_ENDGAMES } from './data/sparringEndgames';
@@ -46,6 +48,8 @@ import {
   MOVE_CLASS_META
 } from './utils/gameBlunderScanner';
 import { analyzePositionPrinciples } from './utils/positionPrinciples';
+import { querySyzygyTablebase, countPiecesInFen } from './utils/syzygyTablebase';
+import { playChessSound } from './openings/utils/audioAndFen';
 import {
   fetchChessComGames,
   fetchLichessGames
@@ -172,7 +176,12 @@ export default function App() {
   const [sparringDone, setSparringDone] = useState(() => readMigratedJson(LS_SPARRING_DONE, []));
   const [isEngineThinking, setIsEngineThinking] = useState(false);
   const [blunderAlert, setBlunderAlert] = useState(null);
-  const [showSparringHint, setShowSparringHint] = useState(false);
+  const [sparringHintLevel, setSparringHintLevel] = useState(0); // 0=aus, 1=Figur, 2=voller Pfeil
+  const [syzygyResult, setSyzygyResult] = useState(null);
+  const [fenCopied, setFenCopied] = useState(false);
+  const [activeKeyMoment, setActiveKeyMoment] = useState(null);
+  const [keyMomentResult, setKeyMomentResult] = useState(null);
+  const boardTouchStartRef = useRef(null);
   const [userMovesCount, setUserMovesCount] = useState(0);
   const [smartWinStreak, setSmartWinStreak] = useState(0);
   const preMoveEvalRef = useRef(null);
@@ -453,6 +462,8 @@ export default function App() {
       setFreePlayMode(false);
       setPendingPromotion(null);
       setBookAutoPlay(false);
+      setActiveKeyMoment(null);
+      setKeyMomentResult(null);
       if (nextMode === 'openings' && deepScanProgress) {
         deepScanCancelRef.current = true;
         stockfishRef.current?.endBatchMode();
@@ -729,26 +740,8 @@ export default function App() {
     [customPgnLessons, selectedPgnId]
   );
 
-  const playMoveSound = (isCapture = false) => {
-    try {
-      if (!audioCtxRef.current) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        audioCtxRef.current = new AudioCtx();
-      }
-      const ctx = audioCtxRef.current;
-      if (ctx.state === 'suspended') ctx.resume();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(isCapture ? 210 : 330, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(isCapture ? 95 : 145, ctx.currentTime + 0.06);
-      gain.gain.setValueAtTime(0.08, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.06);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.065);
-    } catch {}
+  const playMoveSound = (isCapture = false, isCheck = false) => {
+    playChessSound(isCheck ? 'check' : isCapture ? 'capture' : 'move', false);
   };
 
   const loadBoardPosition = (targetFen, orientation = 'white') => {
@@ -773,7 +766,7 @@ export default function App() {
   useEffect(() => {
     if (mode === 'sparring' && currentSparring) {
       loadBoardPosition(currentSparring.fen, currentSparring.side);
-      setShowSparringHint(false);
+      setSparringHintLevel(0);
       setUserMovesCount(0);
       setSmartWinStreak(0);
     }
@@ -855,6 +848,23 @@ export default function App() {
     freePlayMode ||
     (mode === 'pgn' && (pgnSubTab === 'analysis' || pgnSubTab === 'blunders')) ||
     (mode === 'drills' && drillSubMode === 'solitaire');
+
+  // Optionale Lichess Syzygy 7-Steiner-Tablebase im Endspiel-Sparring (nur bei Internet & <= 7 Steine)
+  useEffect(() => {
+    if (mode !== 'sparring' || isOffline || countPiecesInFen(fen) > 7) {
+      setSyzygyResult(null);
+      return undefined;
+    }
+    const ctrl = new AbortController();
+    let active = true;
+    querySyzygyTablebase(fen, ctrl.signal).then((res) => {
+      if (active) setSyzygyResult(res);
+    });
+    return () => {
+      active = false;
+      ctrl.abort();
+    };
+  }, [mode, fen, isOffline]);
 
   // Stockfish Live-Analyse (pausiert im Dashboard, Quiz, Blunder-Preventer & Buch -> 0 % CPU-Last!)
   useEffect(() => {
@@ -1164,6 +1174,8 @@ export default function App() {
     if (!gameReview?.timeline?.length) return;
     const safeIdx = Math.max(0, Math.min(gameReview.timeline.length - 1, plyIdx));
     const pt = gameReview.timeline[safeIdx];
+    setActiveKeyMoment(null);
+    setKeyMomentResult(null);
     setActiveReviewPly(safeIdx);
     setIsExploringAnalysis(false);
     loadBoardPosition(pt.fen, scanSide === 'black' ? 'black' : 'white');
@@ -1338,7 +1350,7 @@ export default function App() {
         }
         setBlunderAlert(null);
         setUserMovesCount((c) => c + 1);
-        setShowSparringHint(false);
+        setSparringHintLevel(0);
 
         // Smarte Gewinn-Erkennung (>= +6.0 über 2 Züge)
         if (currentSparring.goalType === 'win' && evalForUserNow >= 6.0) {
@@ -1539,6 +1551,42 @@ export default function App() {
     }
 
     if (mode === 'pgn' && pgnSubTab === 'analysis') {
+      if (activeKeyMoment && !keyMomentResult) {
+        if (mv.san === activeKeyMoment.san) {
+          setKeyMomentResult({
+            solved: false,
+            text: `Das war genau dein Partie-Fehler (${mv.san})!`
+          });
+          setFeedback({
+            type: 'error',
+            text: `Das war dein Partie-Fehler (${mv.san}). Rot zeigt deinen Zug, Grün den besseren Zug (${activeKeyMoment.bestMove || 'Engine'}).`
+          });
+          return false;
+        }
+        const isExactBest =
+          activeKeyMoment.bestMove && mv.san === activeKeyMoment.bestMove;
+        setGame(temp);
+        setFen(temp.fen());
+        setFenHistory((prev) => [...prev, temp.fen()]);
+        setMoveHistory((prev) => [...prev, mv.san]);
+        setSelectedSquare(null);
+        setLegalTargets([]);
+        playMoveSound(Boolean(mv.captured), temp.inCheck());
+        setKeyMomentResult({
+          solved: true,
+          text: isExactBest
+            ? `Volltreffer! ${mv.san} ist der beste Zug!`
+            : `Guter Versuch (${mv.san})! Vergleiche mit dem besten Zug:`
+        });
+        setFeedback({
+          type: isExactBest ? 'success' : 'info',
+          text: isExactBest
+            ? `Stark gelöst! ${mv.san} korrigiert deinen Partie-Fehler.`
+            : `Du hast ${mv.san} probiert. Bester Zug war ${activeKeyMoment.bestMove || 'Engine-Empfehlung'}.`
+        });
+        return true;
+      }
+
       const nextPly = (activeReviewPly || 0) + 1;
       const nextGameMove =
         !isExploringAnalysis && gameReview?.timeline?.[nextPly]
@@ -1663,7 +1711,7 @@ export default function App() {
     freePlayMode ||
     (mode === 'sparring' &&
       ((!sparringAutoOpponent && isSparringStockfishTurn) ||
-        (!isSparringStockfishTurn && showSparringHint))) ||
+        (!isSparringStockfishTurn && sparringHintLevel >= 1))) ||
     (mode === 'pgn' && showOwnGameArrow);
 
   const engineArrowFrom =
@@ -1703,7 +1751,7 @@ export default function App() {
         if (engineArrowFrom && engineArrowTo) {
           arrows.push({ startSquare: engineArrowFrom, endSquare: engineArrowTo, color: '#f97316' });
         }
-      } else if (!isSparringStockfishTurn && showSparringHint) {
+      } else if (!isSparringStockfishTurn && sparringHintLevel >= 2) {
         if (engineArrowFrom && engineArrowTo) {
           arrows.push({ startSquare: engineArrowFrom, endSquare: engineArrowTo, color: '#06b6d4' });
         } else if (moveHistory.length === 0 && currentSparring.hintMove) {
@@ -1715,6 +1763,29 @@ export default function App() {
       const a = sanToArrow(currentQuiz.bestMove, '#22c55e');
       if (a) arrows.push(a);
     } else if (mode === 'pgn') {
+      if (pgnSubTab === 'analysis' && activeKeyMoment && keyMomentResult) {
+        if (activeKeyMoment.from && activeKeyMoment.to) {
+          arrows.push({
+            startSquare: activeKeyMoment.from,
+            endSquare: activeKeyMoment.to,
+            color: 'rgba(239, 68, 68, 0.92)'
+          });
+        }
+        if (activeKeyMoment.bestMove) {
+          try {
+            const tmp = new Chess(activeKeyMoment.fenBefore);
+            const bm = tmp.move(activeKeyMoment.bestMove);
+            if (bm) {
+              arrows.push({
+                startSquare: bm.from,
+                endSquare: bm.to,
+                color: 'rgba(34, 197, 94, 0.95)'
+              });
+            }
+          } catch {}
+        }
+        return arrows.length > 0 ? arrows : EMPTY_ARROWS;
+      }
       if (
         pgnSubTab === 'analysis' &&
         !isExploringAnalysis &&
@@ -1750,7 +1821,9 @@ export default function App() {
     mode,
     sparringAutoOpponent,
     isSparringStockfishTurn,
-    showSparringHint,
+    sparringHintLevel,
+    activeKeyMoment,
+    keyMomentResult,
     moveHistory.length,
     currentSparring,
     showQuizHint,
@@ -1804,6 +1877,27 @@ export default function App() {
         };
       }
     }
+    if (
+      mode === 'sparring' &&
+      !freePlayMode &&
+      !isSparringStockfishTurn &&
+      sparringHintLevel === 1
+    ) {
+      let hintSq = engineArrowFrom;
+      if (!hintSq && moveHistory.length === 0 && currentSparring?.hintMove) {
+        try {
+          const tmp = new Chess(fen);
+          const hm = tmp.move(currentSparring.hintMove);
+          if (hm) hintSq = hm.from;
+        } catch {}
+      }
+      if (hintSq) {
+        styles[hintSq] = {
+          backgroundColor: 'rgba(250, 204, 21, 0.55)',
+          boxShadow: 'inset 0 0 0 3px rgba(6, 182, 212, 0.95)'
+        };
+      }
+    }
     if (selectedSquare) {
       styles[selectedSquare] = { backgroundColor: 'rgba(250, 204, 21, 0.48)' };
     }
@@ -1813,7 +1907,7 @@ export default function App() {
         : { background: 'radial-gradient(circle, rgba(22,163,74,0.68) 24%, transparent 28%)' };
     });
     return styles;
-  }, [mode, pgnSubTab, isExploringAnalysis, gameReview, activeReviewPly, quizPhase, showPlanHint, currentQuiz, selectedSquare, legalTargets]);
+  }, [mode, freePlayMode, isSparringStockfishTurn, sparringHintLevel, engineArrowFrom, moveHistory.length, currentSparring, fen, pgnSubTab, isExploringAnalysis, gameReview, activeReviewPly, quizPhase, showPlanHint, currentQuiz, selectedSquare, legalTargets]);
 
   // Offline-Prinzipien-Diagnose für das Analysebrett unter „Eigene Partien“ (stabil pro Zug, kein Engine-Stottern!)
   const analysisPrinciples = useMemo(() => {
@@ -1838,6 +1932,100 @@ export default function App() {
       return null;
     }
   }, [mode, pgnSubTab, gameReview, activeReviewPly, fen]);
+
+  // Schlüsselmomente (Key Moments) aus der analysierten Partie extrahieren
+  const keyMoments = useMemo(() => {
+    if (!gameReview?.timeline?.length) return [];
+    const userChar = (gameReview.userSide || scanSide) === 'black' ? 'b' : 'w';
+    const userErrs = gameReview.timeline.filter(
+      (pt) =>
+        pt.ply > 0 &&
+        pt.color === userChar &&
+        (pt.classification === 'blunder' || pt.classification === 'mistake') &&
+        pt.fenBefore
+    );
+    const pool =
+      userErrs.length > 0
+        ? userErrs
+        : gameReview.timeline.filter(
+            (pt) =>
+              pt.ply > 0 &&
+              (pt.classification === 'blunder' || pt.classification === 'mistake') &&
+              pt.fenBefore
+          );
+    return [...pool].sort((a, b) => (b.drop || 0) - (a.drop || 0)).slice(0, 6);
+  }, [gameReview, scanSide]);
+
+  const handleStartKeyMoment = (km) => {
+    if (!km?.fenBefore) return;
+    setActiveKeyMoment(km);
+    setKeyMomentResult(null);
+    setActiveReviewPly(Math.max(0, km.ply - 1));
+    setIsExploringAnalysis(false);
+    loadBoardPosition(km.fenBefore, km.color === 'b' ? 'black' : 'white');
+    setFeedback({
+      type: 'info',
+      text: `Schlüsselmoment Zug ${km.moveNum}: In deiner Partie hast du ${km.san} gespielt. Finde jetzt den besseren Zug!`
+    });
+  };
+
+  const handleRevealKeyMoment = () => {
+    if (!activeKeyMoment) return;
+    setKeyMomentResult({
+      solved: false,
+      text: 'Vergleich auf dem Brett:'
+    });
+  };
+
+  const handleCloseKeyMoment = () => {
+    setActiveKeyMoment(null);
+    setKeyMomentResult(null);
+  };
+
+  const handleLoadCustomFen = (fenStr, sideChoice) => {
+    if (!fenStr) return 'Bitte füge einen gültigen FEN-String ein.';
+    const testG = new Chess();
+    try {
+      testG.load(fenStr);
+    } catch {
+      return 'Ungültige FEN-Notation – bitte prüfe die Zeichenfolge.';
+    }
+    handleStartCustomSparring(testG.fen(), sideChoice, 'Eigene FEN-Stellung');
+    return '';
+  };
+
+  const handleCopyFen = () => {
+    try {
+      navigator.clipboard?.writeText(fen);
+      setFenCopied(true);
+      setTimeout(() => setFenCopied(false), 1400);
+    } catch {}
+  };
+
+  // Wischgesten (Swipe Links/Rechts) auf dem Brett im Buch-Reiter & Analysebrett
+  const handleBoardTouchStart = (e) => {
+    if (mode !== 'book' && !(mode === 'pgn' && pgnSubTab === 'analysis')) return;
+    const t = e.touches?.[0];
+    if (t) boardTouchStartRef.current = { x: t.clientX, y: t.clientY, time: Date.now() };
+  };
+
+  const handleBoardTouchEnd = (e) => {
+    const start = boardTouchStartRef.current;
+    boardTouchStartRef.current = null;
+    if (!start) return;
+    const t = e.changedTouches?.[0];
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    const dt = Date.now() - start.time;
+    if (dt > 500 || Math.abs(dx) < 55 || Math.abs(dy) > Math.abs(dx) * 0.7) return;
+    const step = dx < 0 ? 1 : -1; // Links wischen -> nächster Zug, Rechts wischen -> Zug zurück
+    if (mode === 'book' && activeBookDiagram) {
+      jumpToBookMove(activeBookDiagram, bookMoveIdx + step);
+    } else if (mode === 'pgn' && pgnSubTab === 'analysis' && gameReview?.timeline?.length) {
+      jumpToReviewPly((activeReviewPly || 0) + step);
+    }
+  };
 
   const whiteBarPercent = useMemo(() => {
     const val = Number(engineEval?.numericEval || 0);
@@ -2143,6 +2331,8 @@ export default function App() {
 
           {/* HOLZ-SCHACHBRETT */}
           <div
+            onTouchStart={handleBoardTouchStart}
+            onTouchEnd={handleBoardTouchEnd}
             className={`w-full mx-auto wood-board-outer ${
               mode === 'book'
                 ? bookCompactBoard
@@ -2384,17 +2574,41 @@ export default function App() {
 
             {!freePlayMode && mode === 'sparring' && (
               <button
-                onClick={() => setShowSparringHint((s) => !s)}
-                className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
-                  showSparringHint
+                onClick={() => setSparringHintLevel((lvl) => (lvl + 1) % 3)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
+                  sparringHintLevel === 2
                     ? 'bg-cyan-500 text-stone-950 border-cyan-400 shadow'
+                    : sparringHintLevel === 1
+                    ? 'bg-amber-500 text-stone-950 border-amber-300 shadow'
                     : 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border-cyan-500/40'
                 }`}
               >
                 <HelpCircle className="w-4 h-4" />
-                {showSparringHint ? 'Engine-Tipp: AN' : 'Tipp (Bester Zug)'}
+                {sparringHintLevel === 0
+                  ? 'Tipp 1 (Figur)'
+                  : sparringHintLevel === 1
+                  ? 'Tipp 2 (Pfeil)'
+                  : 'Tipp: AUS'}
               </button>
             )}
+
+            <button
+              onClick={handleCopyFen}
+              className="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              title="Aktuelle Stellung als FEN in die Zwischenablage kopieren"
+            >
+              {fenCopied ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-400" />
+                  <span className="text-emerald-300">FEN kopiert</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4 text-stone-400" />
+                  <span>FEN</span>
+                </>
+              )}
+            </button>
           </div>
 
           )}
@@ -2468,7 +2682,9 @@ export default function App() {
               game={game}
               fen={fen}
               engineEval={engineEval}
-              showSparringHint={showSparringHint}
+              sparringHintLevel={sparringHintLevel}
+              syzygyResult={syzygyResult}
+              onLoadCustomFen={handleLoadCustomFen}
               moveHistory={moveHistory}
               smartWinReady={
                 currentSparring.goalType === 'win' &&
@@ -2623,6 +2839,12 @@ export default function App() {
                 handleStartCustomSparring(fen, boardOrientation, title)
               }
               onPlayBookContinuation={handlePlayBookContinuation}
+              keyMoments={keyMoments}
+              activeKeyMoment={activeKeyMoment}
+              keyMomentResult={keyMomentResult}
+              onStartKeyMoment={handleStartKeyMoment}
+              onRevealKeyMoment={handleRevealKeyMoment}
+              onCloseKeyMoment={handleCloseKeyMoment}
               blunderPuzzles={blunderPuzzles}
               currentBlunderPuzzle={currentBlunderPuzzle}
               setSelectedBlunderId={setSelectedBlunderId}
