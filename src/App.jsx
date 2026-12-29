@@ -294,6 +294,23 @@ export default function App() {
     return () => clearInterval(t);
   }, [woodpecker.active, mode]);
 
+  // Tastatur-Navigation (Pfeil Links / Rechts) im Analysebrett für die gesamte Partie
+  useEffect(() => {
+    if (mode !== 'pgn' || pgnSubTab !== 'analysis' || !gameReview?.timeline?.length) return;
+    const onKeyDown = (e) => {
+      if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        jumpToReviewPly((activeReviewPly || 0) + 1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        jumpToReviewPly((activeReviewPly || 0) - 1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mode, pgnSubTab, gameReview, activeReviewPly]);
+
   // Stockfish Initialisierung
   useEffect(() => {
     const sf = new StockfishManager();
@@ -528,93 +545,15 @@ export default function App() {
     });
   }, [fen, mode, currentSparring]);
 
-  // Automatischer Gegnerzug im Sparring (mit menschlichem Schwierigkeits-Regler!)
+  // Sparring Game-Over Check (Stockfish-Seite wird jetzt manuell mit Best-Move-Pfeil gezogen!)
   useEffect(() => {
-    if (mode !== 'sparring' || !currentSparring || blunderAlert) return;
+    if (mode !== 'sparring' || !currentSparring) return;
     const g = new Chess(fen);
     if (g.isGameOver()) {
       setIsEngineThinking(false);
       handleSparringGameOver(g);
-      return;
     }
-
-    const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
-    if (g.turn() !== userTurnChar) {
-      setIsEngineThinking(true);
-      if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
-
-      engineMoveTimerRef.current = setTimeout(() => {
-        if (blunderAlert) return;
-        const currentBoard = new Chess(fen);
-        if (currentBoard.isGameOver()) return;
-
-        let moved = null;
-        const legals = currentBoard.moves({ verbose: true });
-
-        // Schwierigkeits-Regler: Club 1600 spielt ab und zu menschlich-ungenaue Züge
-        const humanMistakeChance =
-          sparringDifficulty === 'club'
-            ? 0.35
-            : sparringDifficulty === 'turnier'
-            ? 0.12
-            : 0;
-
-        if (
-          Math.random() > humanMistakeChance &&
-          engineEval?.bestMove?.from &&
-          engineEval?.bestMove?.to
-        ) {
-          try {
-            moved = currentBoard.move({
-              from: engineEval.bestMove.from,
-              to: engineEval.bestMove.to,
-              promotion: 'q'
-            });
-          } catch {
-            moved = null;
-          }
-        }
-
-        if (!moved && legals.length > 0) {
-          const nonBlunder = legals[Math.floor(Math.random() * Math.min(3, legals.length))];
-          moved = currentBoard.move(nonBlunder);
-        }
-
-        if (moved) {
-          waitingBlunderCheckRef.current = false;
-          setGame(currentBoard);
-          setFen(currentBoard.fen());
-          setFenHistory((prev) => [...prev, currentBoard.fen()]);
-          setMoveHistory((prev) => [...prev, moved.san]);
-          playMoveSound(Boolean(moved.captured));
-          setIsEngineThinking(false);
-
-          if (currentBoard.isGameOver()) {
-            handleSparringGameOver(currentBoard);
-          } else if (
-            currentSparring.goalType === 'draw' &&
-            userMovesCount >= currentSparring.targetMoves
-          ) {
-            const userSign = currentSparring.side === 'white' ? 1 : -1;
-            const evalForUser = (engineEval?.numericEval || 0) * userSign;
-            if (evalForUser >= -1.2) {
-              markSparringSolved(
-                `Stark verteidigt! Du hast ${currentSparring.targetMoves} Züge Remis gehalten.`
-              );
-            }
-          }
-        }
-      }, 620);
-    }
-  }, [
-    fen,
-    mode,
-    currentSparring,
-    engineEval,
-    blunderAlert,
-    userMovesCount,
-    sparringDifficulty
-  ]);
+  }, [fen, mode, currentSparring]);
 
   const markSparringSolved = (msg) => {
     setSparringDone((prev) =>
@@ -817,45 +756,64 @@ export default function App() {
     const mv = temp.move({ from, to, promotion });
     if (!mv) return false;
 
-    // 1. SPARRING
+    // 1. SPARRING (Eigene Seite + Stockfish-Seite manuell mit Best-Move-Pfeil ziehen!)
     if (mode === 'sparring') {
       const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
-      if (game.turn() !== userTurnChar || isEngineThinking) return false;
-
+      const isUsersTurn = game.turn() === userTurnChar;
       const userSign = currentSparring.side === 'white' ? 1 : -1;
-      const isEngineReadyForThisFen =
-        engineEval?.source?.includes('Stockfish') &&
-        lastStockfishFenRef.current === fen;
-      const playedEngineBest =
-        (engineEval?.bestMove?.san && mv.san === engineEval.bestMove.san) ||
-        (moveHistory.length === 0 && mv.san === currentSparring.hintMove);
 
-      if (isEngineReadyForThisFen && !playedEngineBest) {
-        preMoveEvalRef.current = (engineEval?.numericEval || 0) * userSign;
-        waitingBlunderCheckRef.current = true;
+      if (isUsersTurn) {
+        const isEngineReadyForThisFen =
+          engineEval?.source?.includes('Stockfish') &&
+          lastStockfishFenRef.current === fen;
+        const playedEngineBest =
+          (engineEval?.bestMove?.san && mv.san === engineEval.bestMove.san) ||
+          (moveHistory.length === 0 && mv.san === currentSparring.hintMove);
+
+        if (isEngineReadyForThisFen && !playedEngineBest) {
+          preMoveEvalRef.current = (engineEval?.numericEval || 0) * userSign;
+          waitingBlunderCheckRef.current = true;
+        } else {
+          preMoveEvalRef.current = null;
+          waitingBlunderCheckRef.current = false;
+        }
+        setBlunderAlert(null);
+        setUserMovesCount((c) => c + 1);
+        setShowSparringHint(false);
       } else {
+        // Stockfish-Seite wird manuell gezogen -> kein Blunder-Wächter!
         preMoveEvalRef.current = null;
         waitingBlunderCheckRef.current = false;
+        setBlunderAlert(null);
       }
-      setBlunderAlert(null);
 
       setGame(temp);
       setFen(temp.fen());
       setFenHistory((prev) => [...prev, temp.fen()]);
       setMoveHistory((prev) => [...prev, mv.san]);
-      setUserMovesCount((c) => c + 1);
-      setShowSparringHint(false);
       setSelectedSquare(null);
       setLegalTargets([]);
       setCalcArrows([]);
       playMoveSound(Boolean(mv.captured));
 
       if (
+        isUsersTurn &&
         currentSparring.goalType === 'win' &&
         mv.promotion &&
         currentSparring.id !== 'sp-saavedra'
       ) {
         markSparringSolved(`Stark! Erfolgreich umgewandelt (${mv.san})!`);
+      } else if (
+        !isUsersTurn &&
+        currentSparring.goalType === 'draw' &&
+        userMovesCount >= currentSparring.targetMoves
+      ) {
+        const evalForUser = (engineEval?.numericEval || 0) * userSign;
+        if (evalForUser >= -1.2) {
+          markSparringSolved(
+            `Stark verteidigt! Du hast ${currentSparring.targetMoves} Züge Remis gehalten.`
+          );
+        }
       }
       return true;
     }
@@ -1014,8 +972,22 @@ export default function App() {
       return true;
     }
 
-    // 4B. EIGENE PARTIE ANALYSEBRETT (Freies Ausprobieren ab jedem Partiezug!)
+    // 4B. EIGENE PARTIE ANALYSEBRETT (Ganze Partie auf dem Brett nachspielen ODER freie Variante testen!)
     if (mode === 'pgn' && pgnSubTab === 'analysis') {
+      const nextPly = (activeReviewPly || 0) + 1;
+      const nextGameMove =
+        !isExploringAnalysis && gameReview?.timeline?.[nextPly]
+          ? gameReview.timeline[nextPly]
+          : null;
+
+      if (nextGameMove && mv.san === nextGameMove.san) {
+        // Exakt der nächste Zug der importierten Partie -> nahtlos weiterschalten!
+        jumpToReviewPly(nextPly);
+        playMoveSound(Boolean(mv.captured));
+        return true;
+      }
+
+      // Abweichender Zug -> freie Engine-Variante
       setIsExploringAnalysis(true);
       setGame(temp);
       setFen(temp.fen());
@@ -1157,20 +1129,39 @@ export default function App() {
       return arrows;
     }
 
-    if (mode === 'sparring' && showSparringHint) {
-      if (
-        engineEval?.fen === fen &&
-        engineEval?.bestMove?.from &&
-        engineEval?.bestMove?.to
-      ) {
-        arrows.push({
-          startSquare: engineEval.bestMove.from,
-          endSquare: engineEval.bestMove.to,
-          color: '#06b6d4'
-        });
-      } else if (moveHistory.length === 0 && currentSparring.hintMove) {
-        const a = sanToArrow(currentSparring.hintMove, '#06b6d4');
-        if (a) arrows.push(a);
+    if (mode === 'sparring' && currentSparring) {
+      const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
+      const isStockfishTurn = game.turn() !== userTurnChar;
+
+      if (isStockfishTurn) {
+        // Stockfish-Seite am Zug: Best-Move-Pfeil (Orange) immer anzeigen!
+        if (
+          engineEval?.fen === fen &&
+          engineEval?.bestMove?.from &&
+          engineEval?.bestMove?.to
+        ) {
+          arrows.push({
+            startSquare: engineEval.bestMove.from,
+            endSquare: engineEval.bestMove.to,
+            color: '#f97316'
+          });
+        }
+      } else if (showSparringHint) {
+        // Eigene Seite am Zug + Tipp aktiv: Türkiser Pfeil
+        if (
+          engineEval?.fen === fen &&
+          engineEval?.bestMove?.from &&
+          engineEval?.bestMove?.to
+        ) {
+          arrows.push({
+            startSquare: engineEval.bestMove.from,
+            endSquare: engineEval.bestMove.to,
+            color: '#06b6d4'
+          });
+        } else if (moveHistory.length === 0 && currentSparring.hintMove) {
+          const a = sanToArrow(currentSparring.hintMove, '#06b6d4');
+          if (a) arrows.push(a);
+        }
       }
     } else if (mode === 'quiz' && showQuizHint && quizPhase === 'move') {
       const a = sanToArrow(currentQuiz.bestMove, '#22c55e');
@@ -1723,7 +1714,25 @@ export default function App() {
                     Züge: <strong>{userMovesCount}</strong>
                   </span>
                 </div>
-                {showSparringHint && (
+                {game.turn() !== (currentSparring.side === 'white' ? 'w' : 'b') && !game.isGameOver() && (
+                  <div className="p-3 rounded-xl bg-orange-950/50 border border-orange-500/60 text-orange-100 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-orange-300">
+                        Stockfish-Seite am Zug (ziehe den orangenen Pfeil!):
+                      </div>
+                      <div className="text-[11px] text-orange-200/80">
+                        Ziehe selbst für den Gegner – der Pfeil zeigt Stockfishs besten Zug.
+                      </div>
+                    </div>
+                    <span className="px-3 py-1 rounded-lg bg-orange-500 text-stone-950 font-mono font-extrabold text-sm">
+                      {engineEval?.fen === fen && engineEval?.bestMove?.san
+                        ? engineEval.bestMove.san
+                        : '…'}
+                    </span>
+                  </div>
+                )}
+
+                {showSparringHint && game.turn() === (currentSparring.side === 'white' ? 'w' : 'b') && (
                   <div className="p-3 rounded-xl bg-cyan-950/50 border border-cyan-500/50 text-cyan-100 flex items-center justify-between gap-2">
                     <div>
                       <div className="font-bold text-cyan-300">
@@ -2677,8 +2686,14 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Anklickbare Zugliste mit Chess.com-Symbolen */}
-                      <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 max-h-72 overflow-y-auto">
+                      {/* Vollständige anklickbare Zugliste der gesamten Partie */}
+                      <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
+                        <div className="flex items-center justify-between text-[11px] text-stone-400">
+                          <span>
+                            Komplette Partie ({gameReview.timeline.length - 1} Halbzüge) • Pfeiltasten ← / → oder direkt auf dem Brett ziehen
+                          </span>
+                        </div>
+                        <div className="max-h-72 overflow-y-auto">
                         <div className="flex flex-wrap gap-1.5">
                           {gameReview.timeline.slice(1).map((pt) => {
                             const meta =
@@ -2720,6 +2735,7 @@ export default function App() {
                               </button>
                             );
                           })}
+                        </div>
                         </div>
                       </div>
                     </>
