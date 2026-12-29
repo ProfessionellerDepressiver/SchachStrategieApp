@@ -1,1 +1,4 @@
 ﻿- [ ] Füge am Ende der README.md die Zeile "Testlauf erfolgreich" hinzu
+- [ ] Recherchiere im Internet nach bewährten pädagogischen Konzepten für Schach-Mittelspiel- und Endspieltraining und speichere die wichtigsten Erkenntnisse strukturiert in einer neuen Datei `RECHERCHE.md` ab.
+- [ ] Analysiere den aktuellen Aufbau, die Inhalte und (falls vorhanden) `RECHERCHE.md`. Schreibe 3 konkrete Vorschläge zur Verbesserung von Struktur, Inhalt und pädagogischem Wert in eine Datei `IDEEN.md` und setze den kleinsten, risikoärmsten Vorschlag direkt im Code um.
+- [ ] Prüfe den Code im `src`-Ordner auf Performance-Engpässe, doppelten Code oder ungenutzte Imports. Optimiere gezielt 1 bis 2 Dateien für bessere Lesbarkeit und Leistung, ohne das Verhalten der App zu verändern.
