@@ -180,7 +180,7 @@ export default function OpeningsWorkspace({ boardThemeId = 'walnut', isOffline =
             if (!isNewFen && !isFinalOrMate && depth <= lastEmit.depth) {
               return;
             }
-            if (!isNewFen && !isFinalOrMate && depth > 4 && nowMs - lastEmit.time < 160) {
+            if (!isNewFen && !isFinalOrMate && depth > 4 && nowMs - lastEmit.time < 320) {
               return;
             }
             lastEngineEmitRef.current = { fen: searchFen, time: nowMs, depth };
@@ -633,7 +633,7 @@ export default function OpeningsWorkspace({ boardThemeId = 'walnut', isOffline =
   return (
     <div className="flex-1 text-stone-100 flex flex-col">
       {/* Kompakter Unter-Reiter für Eröffnungen (Theorie / Abfrage / Atlas / Ton) */}
-      <div className="border-b border-amber-900/20 bg-[#14100d]/85 backdrop-blur-md px-3 sm:px-6 py-2">
+      <div className="border-b border-amber-900/20 bg-[#14100d]/96 px-3 sm:px-6 py-2">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center bg-stone-950/90 border border-amber-900/30 rounded-xl p-1 shadow-inner">
             <button

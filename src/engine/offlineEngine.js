@@ -139,6 +139,8 @@ export class StockfishManager {
     this.pendingResolve = null;
     this.pendingBest = null;
     this.isBatchMode = false;
+    this.activeMultiPv = 1;
+    this.requestedMultiPv = 1;
     this.init();
   }
 
@@ -174,7 +176,8 @@ export class StockfishManager {
         const line = typeof e.data === 'string' ? e.data : '';
         if (line === 'uciok') {
           this.ready = true;
-          this.worker.postMessage('setoption name MultiPV value 3');
+          this.activeMultiPv = this.requestedMultiPv || 1;
+          this.worker.postMessage(`setoption name MultiPV value ${this.activeMultiPv}`);
           if (this.currentFen && !this.isBatchMode) this.startSearch(this.currentFen);
           return;
         }
@@ -258,14 +261,22 @@ export class StockfishManager {
           this.pvMap[pvRank] = entry;
 
           const now = Date.now();
-          if (depth < 12 && pvRank === 1 && now - this.lastEmitTime < 220) return;
+          const isFinalLine =
+            depth >= 12 && (this.activeMultiPv === 1 || pvRank >= this.activeMultiPv);
+          const isMateLine = Boolean(mateMatch) && pvRank === 1;
+          if (!isFinalLine && !isMateLine && now - this.lastEmitTime < 350) {
+            return;
+          }
+          // Bei MultiPV > 1 warten bis pvRank 1 vorliegt, bevor wir die UI updaten
+          if (!this.pvMap[1]) return;
           this.lastEmitTime = now;
 
-          const topLines = [1, 2, 3]
-            .map((r) => this.pvMap[r])
-            .filter(Boolean);
+          const topLines =
+            this.activeMultiPv > 1
+              ? [1, 2, 3].map((r) => this.pvMap[r]).filter(Boolean)
+              : [this.pvMap[1]];
 
-          const primary = this.pvMap[1] || topLines[0];
+          const primary = this.pvMap[1];
           if (primary && this.onUpdate) {
             this.onUpdate({
               evalText: primary.evalText,
@@ -292,8 +303,12 @@ export class StockfishManager {
     if (this.worker && this.ready && !this.failed && !this.isBatchMode) {
       try {
         this.pvMap = {};
+        this.lastEmitTime = 0;
         this.worker.postMessage('stop');
-        this.worker.postMessage('setoption name MultiPV value 3');
+        if (this.activeMultiPv !== this.requestedMultiPv) {
+          this.activeMultiPv = this.requestedMultiPv;
+          this.worker.postMessage(`setoption name MultiPV value ${this.activeMultiPv}`);
+        }
         this.worker.postMessage(`position fen ${fen}`);
         this.worker.postMessage('go depth 12');
       } catch (_) {
@@ -302,10 +317,25 @@ export class StockfishManager {
     }
   }
 
-  analyze(fen, callback) {
+  stop() {
+    if (this.debounceTimer) {
+      clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
+    this.currentFen = null;
+    this.onUpdate = null;
+    if (this.worker && this.ready && !this.failed && !this.isBatchMode) {
+      try {
+        this.worker.postMessage('stop');
+      } catch (_) {}
+    }
+  }
+
+  analyze(fen, callback, options = {}) {
     if (this.isBatchMode) return;
     this.currentFen = fen;
     this.onUpdate = callback;
+    this.requestedMultiPv = options.multiPv ? 3 : 1;
     this.pvMap = {};
 
     const instant = runFallbackEngine(fen);
@@ -314,7 +344,7 @@ export class StockfishManager {
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     this.debounceTimer = setTimeout(() => {
       this.startSearch(fen);
-    }, 120);
+    }, 180);
   }
 
   // Einzelne Stellung für den Deep-Scan auswerten (Tiefe 10)
@@ -351,6 +381,7 @@ export class StockfishManager {
 
       try {
         this.worker.postMessage('stop');
+        this.activeMultiPv = 1;
         this.worker.postMessage('setoption name MultiPV value 1');
         this.worker.postMessage(`position fen ${fen}`);
         this.worker.postMessage(`go depth ${depth}`);
@@ -373,7 +404,8 @@ export class StockfishManager {
     if (this.worker && this.ready && !this.failed) {
       try {
         this.worker.postMessage('stop');
-        this.worker.postMessage('setoption name MultiPV value 3');
+        this.activeMultiPv = this.requestedMultiPv || 1;
+        this.worker.postMessage(`setoption name MultiPV value ${this.activeMultiPv}`);
       } catch (_) {}
     }
   }

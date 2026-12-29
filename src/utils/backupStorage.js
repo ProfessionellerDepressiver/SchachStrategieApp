@@ -1,3 +1,5 @@
+import { Chess } from 'chess.js';
+
 export const STRATEGY_BACKUP_KEYS = [
   'schach_v4_sparring_done',
   'schach_v4_quiz_srs',
@@ -142,4 +144,64 @@ export function getOpeningProgressSummary() {
   } catch {
     return { tracked: 0, mastered: 0, errors: 0, due: 0, customPackCount: 0 };
   }
+}
+
+/**
+ * Speichert die Eröffnungssequenz einer eigenen Partie als abfragbares
+ * Custom-Paket direkt im Speicher des Eröffnungs-Abfrage-Modus (ohne schwere Daten-Imports!).
+ */
+export function saveOpeningLineAsCustomPack({ title, side = 'white', moves = [], note = '' }) {
+  const cleanMoves = (moves || []).filter(Boolean).slice(0, 20);
+  if (cleanMoves.length < 2) {
+    throw new Error('Mindestens 2 Halbzüge werden für einen Eröffnungs-Drill benötigt.');
+  }
+
+  const g = new Chess();
+  const verified = [];
+  for (const san of cleanMoves) {
+    try {
+      const res = g.move(san);
+      if (!res) break;
+      verified.push(res.san);
+    } catch {
+      break;
+    }
+  }
+  if (verified.length < 2) {
+    throw new Error('Die Eröffnungszüge konnten nicht als gültige Partie gelesen werden.');
+  }
+
+  const newPack = {
+    id: `custom-game-${Date.now()}`,
+    name: title || 'Eigene Partie (Eröffnung)',
+    eco: 'PARTIE',
+    side: side === 'black' ? 'black' : 'white',
+    isCustom: true,
+    minDeviationPly: side === 'black' ? 2 : 1,
+    description:
+      note ||
+      `Aus deiner analysierten Partie gespeichert (${Math.ceil(verified.length / 2)} Züge).`,
+    lines: [
+      {
+        kind: 'main',
+        startFen: null,
+        label: title || 'Eigene Partie',
+        note: note || `Sequenz aus deiner Partie: ${verified.join(' ')}`,
+        moves: verified
+      }
+    ]
+  };
+
+  let existing = [];
+  try {
+    const raw = localStorage.getItem('uom_drill_custom_packs_v1');
+    existing = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(existing)) existing = [];
+  } catch {
+    existing = [];
+  }
+
+  const updated = [newPack, ...existing];
+  localStorage.setItem('uom_drill_custom_packs_v1', JSON.stringify(updated));
+  return newPack;
 }

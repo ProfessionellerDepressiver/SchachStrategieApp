@@ -29,7 +29,7 @@ import {
   BLUNDER_PREVENTER_DRILLS,
   SOLITAIRE_GAMES
 } from './data/drillsAndSolitaire';
-import { StockfishManager } from './engine/offlineEngine';
+import { StockfishManager, runFallbackEngine } from './engine/offlineEngine';
 import { parsePgnStudyToLessons } from './utils/pgnImporter';
 import {
   analyzeOwnGame,
@@ -37,9 +37,7 @@ import {
   enrichLegacyGameReview,
   MOVE_CLASS_META
 } from './utils/gameBlunderScanner';
-import { saveOpeningLineAsCustomPack } from './utils/openingBookMatcher';
-import { analyzePositionPrinciples } from './openings/engine/chessEngine';
-import { THEORY_ARROW_COLORS } from './openings/utils/audioAndFen';
+import { analyzePositionPrinciples } from './utils/positionPrinciples';
 import {
   fetchChessComGames,
   fetchLichessGames
@@ -60,7 +58,8 @@ import {
 import {
   downloadBackupFile,
   importBackupText,
-  getOpeningProgressSummary
+  getOpeningProgressSummary,
+  saveOpeningLineAsCustomPack
 } from './utils/backupStorage';
 
 const OpeningsWorkspace = lazy(() => import('./openings/OpeningsWorkspace'));
@@ -92,6 +91,13 @@ const readMigratedJson = (v4Key, fallback) => {
 
 // Leitner / SM-2 Intervalle in Tagen: Box 1 -> 1d, Box 2 -> 3d, Box 3 -> 7d, Box 4 -> 21d
 const SRS_INTERVAL_DAYS = [0, 1, 3, 7, 21];
+const EMPTY_ARROWS = [];
+const THEORY_ARROW_COLORS = [
+  'rgba(34, 197, 94, 0.90)',
+  'rgba(59, 130, 246, 0.90)',
+  'rgba(249, 115, 22, 0.90)',
+  'rgba(168, 85, 247, 0.90)'
+];
 
 export default function App() {
   // 7 Modi: 'dashboard' | 'openings' | 'sparring' | 'quiz' | 'drills' | 'pgn' | 'book'
@@ -227,14 +233,12 @@ export default function App() {
   const deepScanCancelRef = useRef(false);
   const opponentWaitStartRef = useRef({ fen: '', time: 0 });
 
-  const [gameReview, setGameReview] = useState(() => {
-    const saved = readMigratedJson(LS_GAME_REVIEW, null);
-    return saved ? enrichLegacyGameReview(saved) : null;
-  });
-  const [gameArchive, setGameArchive] = useState(() => {
-    const list = readMigratedJson(LS_GAME_ARCHIVE, []);
-    return Array.isArray(list) ? list.map((g) => enrichLegacyGameReview(g)) : [];
-  });
+  const [gameReview, setGameReview] = useState(() =>
+    readMigratedJson(LS_GAME_REVIEW, null)
+  );
+  const [gameArchive, setGameArchive] = useState(() =>
+    readMigratedJson(LS_GAME_ARCHIVE, [])
+  );
   const [activeReviewPly, setActiveReviewPly] = useState(0);
   const [showOwnGameArrow, setShowOwnGameArrow] = useState(false);
   const [showBookArrows, setShowBookArrows] = useState(true);
@@ -261,10 +265,55 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem(LS_QUIZ_SRS, JSON.stringify(quizSrs)); } catch {} }, [quizSrs]);
   useEffect(() => { try { localStorage.setItem(LS_WOODPECKER, JSON.stringify(woodpecker)); } catch {} }, [woodpecker]);
   useEffect(() => { try { localStorage.setItem(LS_BOOK_READ, JSON.stringify(readChapters)); } catch {} }, [readChapters]);
-  useEffect(() => { try { localStorage.setItem(LS_CUSTOM_PGN, JSON.stringify(customPgnLessons)); } catch {} }, [customPgnLessons]);
-  useEffect(() => { try { localStorage.setItem(LS_BLUNDER_PUZZLES, JSON.stringify(blunderPuzzles)); } catch {} }, [blunderPuzzles]);
-  useEffect(() => { try { if (gameReview) localStorage.setItem(LS_GAME_REVIEW, JSON.stringify(gameReview)); } catch {} }, [gameReview]);
-  useEffect(() => { try { localStorage.setItem(LS_GAME_ARCHIVE, JSON.stringify(gameArchive)); } catch {} }, [gameArchive]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try { localStorage.setItem(LS_CUSTOM_PGN, JSON.stringify(customPgnLessons)); } catch {}
+    }, 350);
+    return () => clearTimeout(t);
+  }, [customPgnLessons]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try { localStorage.setItem(LS_BLUNDER_PUZZLES, JSON.stringify(blunderPuzzles)); } catch {}
+    }, 350);
+    return () => clearTimeout(t);
+  }, [blunderPuzzles]);
+  useEffect(() => {
+    if (!gameReview) return undefined;
+    const t = setTimeout(() => {
+      try { localStorage.setItem(LS_GAME_REVIEW, JSON.stringify(gameReview)); } catch {}
+    }, 400);
+    return () => clearTimeout(t);
+  }, [gameReview]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try { localStorage.setItem(LS_GAME_ARCHIVE, JSON.stringify(gameArchive)); } catch {}
+    }, 400);
+    return () => clearTimeout(t);
+  }, [gameArchive]);
+
+  // Altes Game-Review & Archiv erst bei Bedarf (im Tab „Partien“) asynchron mit dem vorberechneten Buch-Index anreichern
+  useEffect(() => {
+    if (mode !== 'pgn') return undefined;
+    let cancelled = false;
+    const run = async () => {
+      if (gameReview && (!gameReview.opening?.name || gameReview.timeline?.[1]?.bookMoves === undefined)) {
+        const enriched = await enrichLegacyGameReview(gameReview);
+        if (!cancelled && enriched && enriched !== gameReview) {
+          setGameReview(enriched);
+        }
+      }
+      if (Array.isArray(gameArchive) && gameArchive.some((g) => !g?.opening?.name || g?.timeline?.[1]?.bookMoves === undefined)) {
+        const enrichedList = await Promise.all(
+          gameArchive.map((g) => enrichLegacyGameReview(g))
+        );
+        if (!cancelled) {
+          setGameArchive(enrichedList);
+        }
+      }
+    };
+    run();
+    return () => { cancelled = true; };
+  }, [mode]);
 
   // Theme-Menü bei Klick außerhalb schließen
   useEffect(() => {
@@ -758,57 +807,78 @@ export default function App() {
     }
   }, [mode, pgnSubTab, currentBlunderPuzzle, currentPgnLesson]);
 
-  // Stockfish Live-Analyse + Blunder-Wächter + Smart Win Check
+  const needsLiveEngine =
+    !isOpeningsMode &&
+    (freePlayMode ||
+      mode === 'sparring' ||
+      mode === 'pgn' ||
+      (mode === 'drills' && drillSubMode === 'solitaire'));
+  const needsMultiPv =
+    freePlayMode ||
+    (mode === 'pgn' && (pgnSubTab === 'analysis' || pgnSubTab === 'blunders')) ||
+    (mode === 'drills' && drillSubMode === 'solitaire');
+
+  // Stockfish Live-Analyse (pausiert im Dashboard, Quiz, Blunder-Preventer & Buch -> 0 % CPU-Last!)
   useEffect(() => {
-    if (isOpeningsMode || !stockfishRef.current || deepScanProgress) return;
-    stockfishRef.current.analyze(fen, (res) => {
-      if (!res) return;
-      setEngineEval({ ...res, fen });
+    if (isOpeningsMode || deepScanProgress) return;
+    if (!needsLiveEngine) {
+      stockfishRef.current?.stop();
+      setEngineEval({ ...runFallbackEngine(fen), fen });
+      return;
+    }
+    if (!stockfishRef.current) return;
+    stockfishRef.current.analyze(
+      fen,
+      (res) => {
+        if (!res) return;
+        setEngineEval({ ...res, fen });
 
-      if (res.source && res.source.includes('Stockfish')) {
-        lastStockfishFenRef.current = fen;
-      }
+        if (res.source && res.source.includes('Stockfish')) {
+          lastStockfishFenRef.current = fen;
+        }
 
-      if (
-        mode === 'sparring' &&
-        !freePlayMode &&
-        waitingBlunderCheckRef.current &&
-        res.source &&
-        res.source.includes('Stockfish')
-      ) {
-        const userSign = currentSparring.side === 'white' ? 1 : -1;
-        const afterUserEval = (res.numericEval || 0) * userSign;
-        const beforeUserEval = preMoveEvalRef.current;
+        if (
+          mode === 'sparring' &&
+          !freePlayMode &&
+          waitingBlunderCheckRef.current &&
+          res.source &&
+          res.source.includes('Stockfish')
+        ) {
+          const userSign = currentSparring.side === 'white' ? 1 : -1;
+          const afterUserEval = (res.numericEval || 0) * userSign;
+          const beforeUserEval = preMoveEvalRef.current;
 
-        if (beforeUserEval !== null) {
-          const drop = beforeUserEval - afterUserEval;
-          const threshold = currentSparring.blunderThreshold || 2.0;
-          const lostWin =
-            currentSparring.goalType === 'win' &&
-            beforeUserEval >= 1.8 &&
-            afterUserEval <= 0.7;
-          const lostDraw =
-            currentSparring.goalType === 'draw' &&
-            beforeUserEval >= -0.9 &&
-            afterUserEval <= -2.0;
+          if (beforeUserEval !== null) {
+            const drop = beforeUserEval - afterUserEval;
+            const threshold = currentSparring.blunderThreshold || 2.0;
+            const lostWin =
+              currentSparring.goalType === 'win' &&
+              beforeUserEval >= 1.8 &&
+              afterUserEval <= 0.7;
+            const lostDraw =
+              currentSparring.goalType === 'draw' &&
+              beforeUserEval >= -0.9 &&
+              afterUserEval <= -2.0;
 
-          if (drop >= threshold || lostWin || lostDraw) {
-            waitingBlunderCheckRef.current = false;
-            if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
-            setIsEngineThinking(false);
-            setBlunderAlert({
-              before: beforeUserEval.toFixed(1),
-              after: afterUserEval.toFixed(1),
-              message:
-                currentSparring.goalType === 'win'
-                  ? 'Blunder-Wächter: Dieser Zug verschenkt deinen Gewinnvorteil! Nimm ihn zurück.'
-                  : 'Blunder-Wächter: Dieser Zug verliert deine Remis-Festung! Nimm ihn zurück.'
-            });
+            if (drop >= threshold || lostWin || lostDraw) {
+              waitingBlunderCheckRef.current = false;
+              if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
+              setIsEngineThinking(false);
+              setBlunderAlert({
+                before: beforeUserEval.toFixed(1),
+                after: afterUserEval.toFixed(1),
+                message:
+                  currentSparring.goalType === 'win'
+                    ? 'Blunder-Wächter: Dieser Zug verschenkt deinen Gewinnvorteil! Nimm ihn zurück.'
+                    : 'Blunder-Wächter: Dieser Zug verliert deine Remis-Festung! Nimm ihn zurück.'
+              });
+            }
           }
         }
-      }
-    });
-  }, [fen, mode, isOpeningsMode, currentSparring, freePlayMode, deepScanProgress]);
+      },
+      { multiPv: needsMultiPv }
+    );
+  }, [fen, mode, isOpeningsMode, needsLiveEngine, needsMultiPv, currentSparring, freePlayMode, deepScanProgress]);
 
   // Sparring: Auto-Gegner (wenn aktiv) + Game-Over- & Remis-Rettung-Check
   useEffect(() => {
@@ -1114,10 +1184,10 @@ export default function App() {
     });
   };
 
-  const handleFastScan = () => {
+  const handleFastScan = async () => {
     setScanError('');
     try {
-      const report = analyzeOwnGame(scanPgnInput, scanSide, 5);
+      const report = await analyzeOwnGame(scanPgnInput, scanSide, 5);
       applyGameReport(report);
     } catch (err) {
       setScanError(err.message || 'Fehler beim Scannen.');
@@ -1534,13 +1604,34 @@ export default function App() {
     return attemptMove(sourceSquare, targetSquare);
   };
 
-  // Pfeile
+  // Pfeile: Engine-Bestzug als primitive Strings entkoppeln, damit <Chessboard> nicht bei jedem Stockfish-Tick neu rendert!
+  const isSparringStockfishTurn =
+    mode === 'sparring' &&
+    currentSparring &&
+    game.turn() !== (currentSparring.side === 'white' ? 'w' : 'b');
+
+  const needsEngineArrow =
+    freePlayMode ||
+    (mode === 'sparring' &&
+      ((!sparringAutoOpponent && isSparringStockfishTurn) ||
+        (!isSparringStockfishTurn && showSparringHint))) ||
+    (mode === 'pgn' && showOwnGameArrow);
+
+  const engineArrowFrom =
+    needsEngineArrow && engineEval?.fen === fen
+      ? engineEval?.bestMove?.from || null
+      : null;
+  const engineArrowTo =
+    needsEngineArrow && engineEval?.fen === fen
+      ? engineEval?.bestMove?.to || null
+      : null;
+
   const boardArrows = useMemo(() => {
     const arrows = [];
     const sanToArrow = (san, color) => {
       if (!san) return null;
       try {
-        const tmp = new Chess(game.fen());
+        const tmp = new Chess(fen);
         const m = tmp.move(san);
         if (m) return { startSquare: m.from, endSquare: m.to, color };
       } catch {
@@ -1550,36 +1641,22 @@ export default function App() {
     };
 
     if (freePlayMode) {
-      if (engineEval?.fen === fen && engineEval?.bestMove?.from && engineEval?.bestMove?.to) {
-        arrows.push({
-          startSquare: engineEval.bestMove.from,
-          endSquare: engineEval.bestMove.to,
-          color: '#06b6d4'
-        });
+      if (engineArrowFrom && engineArrowTo) {
+        return [{ startSquare: engineArrowFrom, endSquare: engineArrowTo, color: '#06b6d4' }];
       }
-      return arrows;
+      return EMPTY_ARROWS;
     }
 
-    if (mode === 'drills') return arrows;
+    if (mode === 'drills') return EMPTY_ARROWS;
 
     if (mode === 'sparring' && currentSparring) {
-      const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
-      const isStockfishTurn = game.turn() !== userTurnChar;
-      if (!sparringAutoOpponent && isStockfishTurn) {
-        if (engineEval?.fen === fen && engineEval?.bestMove?.from && engineEval?.bestMove?.to) {
-          arrows.push({
-            startSquare: engineEval.bestMove.from,
-            endSquare: engineEval.bestMove.to,
-            color: '#f97316'
-          });
+      if (!sparringAutoOpponent && isSparringStockfishTurn) {
+        if (engineArrowFrom && engineArrowTo) {
+          arrows.push({ startSquare: engineArrowFrom, endSquare: engineArrowTo, color: '#f97316' });
         }
-      } else if (!isStockfishTurn && showSparringHint) {
-        if (engineEval?.fen === fen && engineEval?.bestMove?.from && engineEval?.bestMove?.to) {
-          arrows.push({
-            startSquare: engineEval.bestMove.from,
-            endSquare: engineEval.bestMove.to,
-            color: '#06b6d4'
-          });
+      } else if (!isSparringStockfishTurn && showSparringHint) {
+        if (engineArrowFrom && engineArrowTo) {
+          arrows.push({ startSquare: engineArrowFrom, endSquare: engineArrowTo, color: '#06b6d4' });
         } else if (moveHistory.length === 0 && currentSparring.hintMove) {
           const a = sanToArrow(currentSparring.hintMove, '#06b6d4');
           if (a) arrows.push(a);
@@ -1606,12 +1683,8 @@ export default function App() {
           });
       }
       if (showOwnGameArrow) {
-        if (engineEval?.fen === fen && engineEval?.bestMove?.from && engineEval?.bestMove?.to) {
-          arrows.push({
-            startSquare: engineEval.bestMove.from,
-            endSquare: engineEval.bestMove.to,
-            color: '#06b6d4'
-          });
+        if (engineArrowFrom && engineArrowTo) {
+          arrows.push({ startSquare: engineArrowFrom, endSquare: engineArrowTo, color: '#06b6d4' });
         } else if (pgnSubTab === 'blunders' && moveHistory.length === 0 && currentBlunderPuzzle?.bestMove) {
           const a = sanToArrow(currentBlunderPuzzle.bestMove, '#06b6d4');
           if (a) arrows.push(a);
@@ -1621,12 +1694,13 @@ export default function App() {
       const a = sanToArrow(activeBookDiagram.moves[bookMoveIdx], '#818cf8');
       if (a) arrows.push(a);
     }
-    return arrows;
+    return arrows.length > 0 ? arrows : EMPTY_ARROWS;
   }, [
     freePlayMode,
     fen,
     mode,
     sparringAutoOpponent,
+    isSparringStockfishTurn,
     showSparringHint,
     moveHistory.length,
     currentSparring,
@@ -1635,8 +1709,8 @@ export default function App() {
     currentQuiz,
     activeBookDiagram,
     bookMoveIdx,
-    game,
-    engineEval,
+    engineArrowFrom,
+    engineArrowTo,
     showOwnGameArrow,
     showBookArrows,
     isExploringAnalysis,
@@ -1692,7 +1766,7 @@ export default function App() {
     return styles;
   }, [mode, pgnSubTab, isExploringAnalysis, gameReview, activeReviewPly, quizPhase, showPlanHint, currentQuiz, selectedSquare, legalTargets]);
 
-  // Offline-Prinzipien-Diagnose für das Analysebrett unter „Eigene Partien“
+  // Offline-Prinzipien-Diagnose für das Analysebrett unter „Eigene Partien“ (stabil pro Zug, kein Engine-Stottern!)
   const analysisPrinciples = useMemo(() => {
     if (mode !== 'pgn' || pgnSubTab !== 'analysis' || !gameReview?.timeline?.length) {
       return null;
@@ -1703,21 +1777,18 @@ export default function App() {
       const histToPly = gameReview.timeline
         .slice(1, activeReviewPly + 1)
         .map((item) => item.san);
-      const engAdapter =
-        engineEval && engineEval.fen === fen
-          ? {
-              evalScore: engineEval.numericEval || 0,
-              mateIn: null,
-              bestMove: engineEval.bestMove || null,
-              depth: 12,
-              engineName: engineEval.source || 'Stockfish'
-            }
-          : null;
+      const engAdapter = {
+        evalScore: pt.evalWhite || 0,
+        mateIn: null,
+        bestMove: pt.bestMove ? { san: pt.bestMove } : null,
+        depth: gameReview.isDeep ? 10 : 2,
+        engineName: gameReview.isDeep ? 'Stockfish' : 'Scan'
+      };
       return analyzePositionPrinciples(fen, histToPly, engAdapter);
     } catch {
       return null;
     }
-  }, [mode, pgnSubTab, gameReview, activeReviewPly, fen, engineEval]);
+  }, [mode, pgnSubTab, gameReview, activeReviewPly, fen]);
 
   const whiteBarPercent = useMemo(() => {
     const val = Number(engineEval?.numericEval || 0);
@@ -1726,6 +1797,34 @@ export default function App() {
   }, [engineEval]);
 
   const themeObj = getBoardTheme(boardTheme);
+
+  const boardHandlersRef = useRef({ onSquareClick: null, onPieceDrop: null });
+  boardHandlersRef.current.onSquareClick = handleSquareClick;
+  boardHandlersRef.current.onPieceDrop = handlePieceDrop;
+
+  const stableSquareClick = useMemo(
+    () => (args) => boardHandlersRef.current.onSquareClick?.(args),
+    []
+  );
+  const stablePieceDrop = useMemo(
+    () => (args) => boardHandlersRef.current.onPieceDrop?.(args),
+    []
+  );
+
+  const strategyBoardOptions = useMemo(
+    () => ({
+      position: fen,
+      boardOrientation,
+      arrows: boardArrows,
+      squareStyles: customSquareStyles,
+      lightSquareStyle: themeObj.lightSquareStyle,
+      darkSquareStyle: themeObj.darkSquareStyle,
+      onSquareClick: stableSquareClick,
+      onPieceDrop: stablePieceDrop,
+      animationDurationInMs: 150
+    }),
+    [fen, boardOrientation, boardArrows, customSquareStyles, themeObj, stableSquareClick, stablePieceDrop]
+  );
   const formatTime = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   const perfElo = solMaxPoints === 0 ? '—' : Math.round(1300 + (solPoints / solMaxPoints) * 950);
 
@@ -1735,7 +1834,7 @@ export default function App() {
   return (
     <div className="min-h-screen salon-bg text-stone-100 flex flex-col">
       {/* KOMPAKTER STICKY HEADER (Gesamt-App: Eröffnungen + Strategie + Endspiel) */}
-      <header className="sticky top-0 z-40 border-b border-amber-900/25 bg-[#110e0b]/92 backdrop-blur-md px-3 sm:px-4 py-2.5 shadow-[0_4px_24px_rgba(0,0,0,0.45)]">
+      <header className="sticky top-0 z-40 border-b border-amber-900/25 bg-[#110e0b]/96 px-3 sm:px-4 py-2.5 shadow-[0_4px_24px_rgba(0,0,0,0.45)]">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <div className="p-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-400">
@@ -1984,19 +2083,7 @@ export default function App() {
             style={themeObj.frameStyle}
           >
             <div className="wood-board-inner">
-              <Chessboard
-                options={{
-                  position: fen,
-                  boardOrientation,
-                  arrows: boardArrows,
-                  squareStyles: customSquareStyles,
-                  lightSquareStyle: themeObj.lightSquareStyle,
-                  darkSquareStyle: themeObj.darkSquareStyle,
-                  onSquareClick: handleSquareClick,
-                  onPieceDrop: handlePieceDrop,
-                  animationDurationInMs: 180
-                }}
-              />
+              <Chessboard options={strategyBoardOptions} />
             </div>
           </div>
 
@@ -2321,8 +2408,8 @@ export default function App() {
               deepScanProgress={deepScanProgress}
               gameReview={gameReview}
               gameArchive={gameArchive}
-              onLoadArchivedReview={(arch) => {
-                const enriched = enrichLegacyGameReview(arch);
+              onLoadArchivedReview={async (arch) => {
+                const enriched = await enrichLegacyGameReview(arch);
                 setGameReview(enriched);
                 setScanSide(enriched.userSide || 'white');
                 setActiveReviewPly(0);

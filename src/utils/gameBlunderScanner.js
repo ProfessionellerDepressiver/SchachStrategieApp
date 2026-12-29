@@ -1,6 +1,12 @@
 import { Chess } from 'chess.js';
 import { runFallbackEngine } from '../engine/offlineEngine';
-import { detectOpeningForGame } from './openingBookMatcher';
+let _cachedMatcher = null;
+async function getBookMatcher() {
+  if (!_cachedMatcher) {
+    _cachedMatcher = await import('./openingBookMatcher');
+  }
+  return _cachedMatcher;
+}
 
 export const MOVE_CLASS_META = {
   brilliant: {
@@ -80,10 +86,9 @@ function detectGamePhase(fen, moveNum) {
   return nonKingPieces <= 6 ? 'endgame' : 'midgame';
 }
 
-function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, isDeep) {
+function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, isDeep, bookInfo) {
   const userColor = userSide === 'black' ? 'b' : 'w';
   const replay = new Chess();
-  const bookInfo = detectOpeningForGame(history, headers);
 
   const timeline = [
     {
@@ -239,7 +244,7 @@ function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, use
 }
 
 // 1. Schneller Sofort-Scan (1-Ply taktisch)
-export function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
+export async function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
   if (!pgnText || !pgnText.trim()) {
     throw new Error('Bitte füge zuerst den PGN-Text deiner Partie ein.');
   }
@@ -302,7 +307,9 @@ export function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
     evalsWhite.push(worstForMover * sign);
   }
 
-  return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, false);
+  const { detectOpeningForGame } = await getBookMatcher();
+  const bookInfo = detectOpeningForGame(history, headers);
+  return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, false, bookInfo);
 }
 
 // 2. Echter Stockfish-Deep-Scan (Tiefe 10 pro Stellung mit Fortschrittsbalken!)
@@ -360,11 +367,13 @@ export async function analyzeOwnGameDeep(pgnText, userSide = 'white', stockfishM
     stockfishManager.endBatchMode();
   }
 
-  return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, true);
+  const { detectOpeningForGame } = await getBookMatcher();
+  const bookInfo = detectOpeningForGame(history, headers);
+  return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, true, bookInfo);
 }
 
 // Ergänzt ältere gespeicherte Game-Reviews aus dem Archiv nachträglich um echte Buchzüge & Eröffnungsnamen
-export function enrichLegacyGameReview(report) {
+export async function enrichLegacyGameReview(report) {
   if (!report || !Array.isArray(report.timeline) || report.timeline.length <= 1) {
     return report;
   }
@@ -385,6 +394,7 @@ export function enrichLegacyGameReview(report) {
     }
   }
   if (history.length === 0) return report;
+  const { detectOpeningForGame } = await getBookMatcher();
   const bookInfo = detectOpeningForGame(history, {});
   const nextTimeline = report.timeline.map((pt, idx) => {
     const meta = bookInfo.plyMeta[idx] || {};

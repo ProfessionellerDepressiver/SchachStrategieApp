@@ -171,11 +171,14 @@ const OpeningDrillView = ({
   }, [selectedPackId, analysisOpen]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(DRILL_STORAGE_PROGRESS_KEY, JSON.stringify(srProgress));
-    } catch {
-      // ignore quota errors
-    }
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(DRILL_STORAGE_PROGRESS_KEY, JSON.stringify(srProgress));
+      } catch {
+        // ignore quota errors
+      }
+    }, 350);
+    return () => clearTimeout(t);
   }, [srProgress]);
 
   useEffect(() => {
@@ -195,11 +198,14 @@ const OpeningDrillView = ({
   }, [engineExtrasByPack]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(DRILL_STORAGE_SESSIONS_KEY, JSON.stringify(savedSessions));
-    } catch {
-      // ignore quota errors
-    }
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(DRILL_STORAGE_SESSIONS_KEY, JSON.stringify(savedSessions));
+      } catch {
+        // ignore quota errors
+      }
+    }, 400);
+    return () => clearTimeout(t);
   }, [savedSessions]);
 
   useEffect(() => {
@@ -1213,6 +1219,34 @@ const OpeningDrillView = ({
     return arrows;
   }, [expectedArrow, sandboxMoves.length, analysisOpen, activeDrillEngineResult]);
 
+  const drillHandlersRef = useRef({ onDrop: null, onClick: null });
+  drillHandlersRef.current.onDrop = handleDrillDrop;
+  drillHandlersRef.current.onClick = handleDrillSquareClick;
+
+  const stableDrillDrop = useMemo(
+    () => (args) => drillHandlersRef.current.onDrop?.(args),
+    []
+  );
+  const stableDrillClick = useMemo(
+    () => (args) => drillHandlersRef.current.onClick?.(args),
+    []
+  );
+
+  const drillBoardOptions = useMemo(
+    () => ({
+      position: currentDisplayFen,
+      onPieceDrop: stableDrillDrop,
+      onSquareClick: stableDrillClick,
+      boardOrientation: drillOrientation,
+      arrows: drillArrows,
+      squareStyles: combinedSquareStyles,
+      darkSquareStyle: boardTheme.darkSquareStyle,
+      lightSquareStyle: boardTheme.lightSquareStyle,
+      animationDurationInMs: 160
+    }),
+    [currentDisplayFen, stableDrillDrop, stableDrillClick, drillOrientation, drillArrows, combinedSquareStyles, boardTheme]
+  );
+
   const drillEvalWhitePercent = useMemo(() => {
     if (!activeDrillEngineResult) return 50;
     if (activeDrillEngineResult.mateIn !== null) return activeDrillEngineResult.mateIn >= 0 ? 100 : 0;
@@ -1627,19 +1661,7 @@ const OpeningDrillView = ({
               }`}
             >
               <div className="w-full h-full rounded-lg overflow-hidden shadow-inner ring-1 ring-black/45">
-                <Chessboard
-                  options={{
-                    position: currentDisplayFen,
-                    onPieceDrop: handleDrillDrop,
-                    onSquareClick: handleDrillSquareClick,
-                    boardOrientation: drillOrientation,
-                    arrows: drillArrows,
-                    squareStyles: combinedSquareStyles,
-                    darkSquareStyle: boardTheme.darkSquareStyle,
-                    lightSquareStyle: boardTheme.lightSquareStyle,
-                    animationDurationInMs: 200
-                  }}
-                />
+                <Chessboard options={drillBoardOptions} />
               </div>
             </div>
           </div>
