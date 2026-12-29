@@ -1,14 +1,15 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   Target,
   Swords,
   Brain,
-  Zap,
-  Search,
   CheckCircle2,
-  Flame,
   Timer,
-  TrendingUp
+  TrendingUp,
+  Compass,
+  Download,
+  Upload,
+  ShieldCheck
 } from 'lucide-react';
 
 export default function DashboardPanel({
@@ -20,8 +21,14 @@ export default function DashboardPanel({
   woodpecker,
   bpScore,
   gameArchive,
-  onNavigate
+  openingStats,
+  onNavigate,
+  onExportBackup,
+  onImportBackup,
+  backupStatus
 }) {
+  const fileInputRef = useRef(null);
+
   // Aggregierte Phasen-Patzer-Statistik aus allen archivierten Partien
   const phaseTotals = gameArchive.reduce(
     (acc, g) => {
@@ -36,6 +43,18 @@ export default function DashboardPanel({
     phaseTotals.opening + phaseTotals.midgame + phaseTotals.endgame;
 
   const dailyGoals = [
+    {
+      title: 'Eröffnungs-Repertoire festigen (32 Pakete)',
+      status:
+        openingStats.mastered > 0
+          ? `${openingStats.mastered} Stellungen gemeistert${
+              openingStats.errors > 0 ? ` • ${openingStats.errors} Fehler offen` : ''
+            }`
+          : '174 Atlas-Varianten, Ketten-Abfrage & Flashcards bereit',
+      done: openingStats.mastered > 0 && openingStats.errors === 0,
+      actionLabel: 'Eröffnungen',
+      onClick: () => onNavigate('openings')
+    },
     {
       title: 'Fällige Plan-Quizzes (SRS)',
       status:
@@ -62,22 +81,33 @@ export default function DashboardPanel({
     }
   ];
 
+  const handleFileSelected = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      onImportBackup(String(ev.target?.result || ''));
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
   return (
     <div className="salon-card rounded-2xl p-5 space-y-5 text-xs">
       <div>
         <h2 className="text-lg font-extrabold text-amber-100 flex items-center gap-2">
           <Target className="w-5 h-5 text-amber-400" />
-          Heute trainieren • Tages-Dashboard
+          Heute trainieren • Gesamt-Dashboard
         </h2>
         <p className="text-stone-400 mt-0.5">
-          Strukturiertes Active-Recall-Training für den Sprung von 1500 auf 2000+ Elo.
+          Eröffnungen, Mittelspiel-Strategie, Endspiel-Sparring &amp; Partie-Analyse in einer App.
         </p>
       </div>
 
-      {/* 3 Tagesziele */}
+      {/* 4 Tagesziele */}
       <div className="space-y-2.5">
         <div className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
-          Deine 3 Tagesziele
+          Deine Trainings-Ziele
         </div>
         {dailyGoals.map((goal, idx) => (
           <div
@@ -99,7 +129,7 @@ export default function DashboardPanel({
             </div>
             <button
               onClick={goal.onClick}
-              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold shrink-0 transition"
+              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold shrink-0 transition cursor-pointer"
             >
               {goal.actionLabel}
             </button>
@@ -108,7 +138,16 @@ export default function DashboardPanel({
       </div>
 
       {/* Fortschritts-Kacheln */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-1">
+          <div className="text-stone-400 flex items-center gap-1">
+            <Compass className="w-3.5 h-3.5 text-sky-400" />
+            Eröffnungen
+          </div>
+          <div className="text-base font-extrabold text-sky-300">
+            {openingStats.mastered} OK
+          </div>
+        </div>
         <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-1">
           <div className="text-stone-400 flex items-center gap-1">
             <Swords className="w-3.5 h-3.5 text-emerald-400" />
@@ -121,13 +160,13 @@ export default function DashboardPanel({
         <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-1">
           <div className="text-stone-400 flex items-center gap-1">
             <Brain className="w-3.5 h-3.5 text-amber-400" />
-            Quiz gemeistert
+            Quiz
           </div>
           <div className="text-base font-extrabold text-amber-300">
             {masteredQuizCount} / {quizTotal}
           </div>
         </div>
-        <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-1 col-span-2 sm:col-span-1">
+        <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-1">
           <div className="text-stone-400 flex items-center gap-1">
             <Timer className="w-3.5 h-3.5 text-cyan-400" />
             Woodpecker
@@ -147,7 +186,7 @@ export default function DashboardPanel({
           </div>
           <button
             onClick={() => onNavigate('pgn')}
-            className="text-cyan-400 hover:underline font-semibold"
+            className="text-cyan-400 hover:underline font-semibold cursor-pointer"
           >
             Partie importieren →
           </button>
@@ -174,6 +213,54 @@ export default function DashboardPanel({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* Kombiniertes JSON-Backup (beide Apps: Strategie + Eröffnungen) */}
+      <div className="p-4 rounded-xl bg-stone-950 border border-amber-900/35 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="font-bold text-amber-300 flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4" />
+            Lernstand-Backup (Eröffnungen &amp; Strategie)
+          </div>
+          <span className="text-[10px] text-stone-500 font-mono">JSON • Lokal</span>
+        </div>
+        <p className="text-stone-400 leading-relaxed">
+          Sichere alle Fortschritte (Eröffnungs-Abfragen, eigene PGN-Packs, Sparring, SRS-Quiz, Woodpecker, Partien-Archiv &amp; Theme) in einer Datei oder übertrage Daten aus der alten SchachApp.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={onExportBackup}
+            className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Backup exportieren (.json)
+          </button>
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 font-bold flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5 text-emerald-400" />
+            Backup importieren (.json)
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleFileSelected}
+            className="hidden"
+          />
+        </div>
+        {backupStatus && (
+          <div
+            className={`p-2.5 rounded-lg border text-[11px] font-semibold ${
+              backupStatus.type === 'error'
+                ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                : 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+            }`}
+          >
+            {backupStatus.text}
           </div>
         )}
       </div>

@@ -1,0 +1,19 @@
+{
+  "name": "SchachMaster • Eröffnungen, Strategie & Endspiel",
+  "short_name": "SchachMaster",
+  "description": "Eröffnungs-Atlas, ChessPrep-Abfrage, Endspiel-Sparring, Plan-Quiz & Stockfish Game Review",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0907",
+  "theme_color": "#0b0907",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

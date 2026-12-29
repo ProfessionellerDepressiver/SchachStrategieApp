@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { Chess } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
 import {
@@ -18,6 +18,8 @@ import {
   ShieldAlert,
   Eye,
   Palette,
+  Compass,
+  Download,
   X
 } from 'lucide-react';
 import { SPARRING_ENDGAMES } from './data/sparringEndgames';
@@ -45,6 +47,19 @@ import QuizPanel from './components/QuizPanel';
 import DrillsPanel from './components/DrillsPanel';
 import OwnGamesPanel from './components/OwnGamesPanel';
 import BookPanel from './components/BookPanel';
+import {
+  BOARD_THEME_STORAGE_KEY,
+  LEGACY_OPENINGS_THEME_KEY,
+  BOARD_THEME_LIST,
+  getBoardTheme
+} from './utils/boardThemes';
+import {
+  downloadBackupFile,
+  importBackupText,
+  getOpeningProgressSummary
+} from './utils/backupStorage';
+
+const OpeningsWorkspace = lazy(() => import('./openings/OpeningsWorkspace'));
 
 const LS_SPARRING_DONE = 'schach_v4_sparring_done';
 const LS_QUIZ_SRS = 'schach_v4_quiz_srs';
@@ -54,43 +69,40 @@ const LS_CUSTOM_PGN = 'schach_v4_custom_pgn';
 const LS_BLUNDER_PUZZLES = 'schach_v4_blunder_puzzles';
 const LS_GAME_REVIEW = 'schach_v4_game_review';
 const LS_GAME_ARCHIVE = 'schach_v4_game_archive';
-const LS_THEME = 'schach_v4_board_theme';
+const LS_THEME = BOARD_THEME_STORAGE_KEY;
 
 // Leitner / SM-2 Intervalle in Tagen: Box 1 -> 1d, Box 2 -> 3d, Box 3 -> 7d, Box 4 -> 21d
 const SRS_INTERVAL_DAYS = [0, 1, 3, 7, 21];
 
-const BOARD_THEMES = {
-  walnut: {
-    name: 'Walnuss-Salon',
-    light: '#f0d9b5',
-    dark: '#b58863',
-    frameClass: 'wood-board-walnut'
-  },
-  oak: {
-    name: 'Honig-Eiche',
-    light: '#f5e6cc',
-    dark: '#c29b61',
-    frameClass: 'wood-board-oak'
-  },
-  slate: {
-    name: 'Schiefer-Modern',
-    light: '#e2e8f0',
-    dark: '#64748b',
-    frameClass: 'wood-board-slate'
-  }
-};
-
 export default function App() {
-  // 6 Modi: 'dashboard' | 'sparring' | 'quiz' | 'drills' | 'pgn' | 'book'
+  // 7 Modi: 'dashboard' | 'openings' | 'sparring' | 'quiz' | 'drills' | 'pgn' | 'book'
   const [mode, setMode] = useState('dashboard');
+  const isOpeningsMode = mode === 'openings';
 
   const [boardTheme, setBoardTheme] = useState(() => {
     try {
-      return localStorage.getItem(LS_THEME) || 'walnut';
+      return (
+        localStorage.getItem(LS_THEME) ||
+        localStorage.getItem(LEGACY_OPENINGS_THEME_KEY) ||
+        'walnut'
+      );
     } catch {
       return 'walnut';
     }
   });
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const themeMenuRef = useRef(null);
+
+  // Offline / PWA State
+  const [isOffline, setIsOffline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
+  const [swReady, setSwReady] = useState(false);
+  const [installPromptEvent, setInstallPromptEvent] = useState(null);
+
+  // Backup & Eröffnungs-Zusammenfassung für Dashboard
+  const [backupStatus, setBackupStatus] = useState(null);
+  const [openingStats, setOpeningStats] = useState(() => getOpeningProgressSummary());
 
   // --- BRETT-STATE ---
   const [game, setGame] = useState(() => new Chess());
@@ -263,7 +275,12 @@ export default function App() {
   const [pgnError, setPgnError] = useState('');
 
   // LocalStorage Sync
-  useEffect(() => { try { localStorage.setItem(LS_THEME, boardTheme); } catch {} }, [boardTheme]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_THEME, boardTheme);
+      localStorage.setItem(LEGACY_OPENINGS_THEME_KEY, boardTheme);
+    } catch {}
+  }, [boardTheme]);
   useEffect(() => { try { localStorage.setItem(LS_SPARRING_DONE, JSON.stringify(sparringDone)); } catch {} }, [sparringDone]);
   useEffect(() => { try { localStorage.setItem(LS_QUIZ_SRS, JSON.stringify(quizSrs)); } catch {} }, [quizSrs]);
   useEffect(() => { try { localStorage.setItem(LS_WOODPECKER, JSON.stringify(woodpecker)); } catch {} }, [woodpecker]);
@@ -273,15 +290,142 @@ export default function App() {
   useEffect(() => { try { if (gameReview) localStorage.setItem(LS_GAME_REVIEW, JSON.stringify(gameReview)); } catch {} }, [gameReview]);
   useEffect(() => { try { localStorage.setItem(LS_GAME_ARCHIVE, JSON.stringify(gameArchive)); } catch {} }, [gameArchive]);
 
-  // Stockfish Init
+  // Theme-Menü bei Klick außerhalb schließen
   useEffect(() => {
+    if (!themeMenuOpen) return;
+    const onOutsideClick = (e) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target)) {
+        setThemeMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onOutsideClick);
+    return () => window.removeEventListener('mousedown', onOutsideClick);
+  }, [themeMenuOpen]);
+
+  // Eröffnungs-Statistik beim Wechsel ins Dashboard aktualisieren
+  useEffect(() => {
+    if (mode === 'dashboard') {
+      setOpeningStats(getOpeningProgressSummary());
+    }
+  }, [mode]);
+
+  // Online/Offline & PWA Service Worker (/sw.js)
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
+    try {
+      if (
+        typeof window !== 'undefined' &&
+        'serviceWorker' in navigator &&
+        window.location.protocol.startsWith('http')
+      ) {
+        navigator.serviceWorker
+          .register('/sw.js')
+          .then((reg) => {
+            if (reg.active || navigator.serviceWorker.controller) setSwReady(true);
+            reg.addEventListener('updatefound', () => {
+              const nw = reg.installing;
+              if (nw) {
+                nw.addEventListener('statechange', () => {
+                  if (nw.state === 'activated') setSwReady(true);
+                });
+              }
+            });
+          })
+          .catch(() => {});
+      }
+    } catch {}
+
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    const onAppInstalled = () => setInstallPromptEvent(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!installPromptEvent) return;
+    try {
+      installPromptEvent.prompt();
+      await installPromptEvent.userChoice;
+    } catch {}
+    setInstallPromptEvent(null);
+  };
+
+  // Kombiniertes Backup Export/Import
+  const handleExportBackup = () => {
+    try {
+      const count = downloadBackupFile();
+      setBackupStatus({
+        type: 'success',
+        text: `Backup erfolgreich heruntergeladen (${count} gespeicherte Bereiche).`
+      });
+    } catch (err) {
+      setBackupStatus({
+        type: 'error',
+        text: err.message || 'Backup konnte nicht erstellt werden.'
+      });
+    }
+  };
+
+  const handleImportBackup = (rawJsonText) => {
+    try {
+      const res = importBackupText(rawJsonText);
+      // Alle lokalen States direkt aus dem wiederhergestellten localStorage aktualisieren
+      try {
+        const t = localStorage.getItem(LS_THEME);
+        if (t) setBoardTheme(t);
+      } catch {}
+      try { setSparringDone(JSON.parse(localStorage.getItem(LS_SPARRING_DONE) || '[]')); } catch {}
+      try { setQuizSrs(JSON.parse(localStorage.getItem(LS_QUIZ_SRS) || '{}')); } catch {}
+      try {
+        const wp = JSON.parse(localStorage.getItem(LS_WOODPECKER) || 'null');
+        if (wp) setWoodpecker(wp);
+      } catch {}
+      try { setReadChapters(JSON.parse(localStorage.getItem(LS_BOOK_READ) || '[]')); } catch {}
+      try { setCustomPgnLessons(JSON.parse(localStorage.getItem(LS_CUSTOM_PGN) || '[]')); } catch {}
+      try { setBlunderPuzzles(JSON.parse(localStorage.getItem(LS_BLUNDER_PUZZLES) || '[]')); } catch {}
+      try { setGameReview(JSON.parse(localStorage.getItem(LS_GAME_REVIEW) || 'null')); } catch {}
+      try { setGameArchive(JSON.parse(localStorage.getItem(LS_GAME_ARCHIVE) || '[]')); } catch {}
+      setOpeningStats(getOpeningProgressSummary());
+      setBackupStatus({
+        type: 'success',
+        text: `Backup wiederhergestellt: ${res.total} Einträge (${res.restoredStrategy} Strategie, ${res.restoredOpenings} Eröffnungen).`
+      });
+    } catch (err) {
+      setBackupStatus({
+        type: 'error',
+        text: err.message || 'Fehler beim Einlesen des Backups.'
+      });
+    }
+  };
+
+  // Stockfish Init (läuft nur außerhalb des Eröffnungs-Bereichs – maximal 1 aktiver Worker gleichzeitig!)
+  useEffect(() => {
+    if (isOpeningsMode) {
+      stockfishRef.current = null;
+      return undefined;
+    }
     const sf = new StockfishManager();
     stockfishRef.current = sf;
     return () => {
       if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
       sf.destroy();
+      stockfishRef.current = null;
     };
-  }, []);
+  }, [isOpeningsMode]);
 
   // Woodpecker Timer
   useEffect(() => {
@@ -491,7 +635,7 @@ export default function App() {
 
   // Stockfish Live-Analyse + Blunder-Wächter + Smart Win Check
   useEffect(() => {
-    if (!stockfishRef.current || deepScanProgress) return;
+    if (isOpeningsMode || !stockfishRef.current || deepScanProgress) return;
     stockfishRef.current.analyze(fen, (res) => {
       if (!res) return;
       setEngineEval({ ...res, fen });
@@ -539,7 +683,7 @@ export default function App() {
         }
       }
     });
-  }, [fen, mode, currentSparring, freePlayMode, deepScanProgress]);
+  }, [fen, mode, isOpeningsMode, currentSparring, freePlayMode, deepScanProgress]);
 
   // Sparring: Auto-Gegner (wenn aktiv) + Game-Over-Check
   useEffect(() => {
@@ -1340,7 +1484,7 @@ export default function App() {
     return Math.round(((clamped + 8) / 16) * 100);
   }, [engineEval]);
 
-  const themeObj = BOARD_THEMES[boardTheme] || BOARD_THEMES.walnut;
+  const themeObj = getBoardTheme(boardTheme);
   const formatTime = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   const perfElo = solMaxPoints === 0 ? '—' : Math.round(1300 + (solPoints / solMaxPoints) * 950);
 
@@ -1349,8 +1493,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen salon-bg text-stone-100 flex flex-col">
-      {/* KOMPAKTER STICKY HEADER (Mobile-freundlich) */}
-      <header className="sticky top-0 z-30 border-b border-amber-900/25 bg-[#110e0b]/90 backdrop-blur-md px-3 sm:px-4 py-2.5 shadow-[0_4px_24px_rgba(0,0,0,0.4)]">
+      {/* KOMPAKTER STICKY HEADER (Gesamt-App: Eröffnungen + Strategie + Endspiel) */}
+      <header className="sticky top-0 z-40 border-b border-amber-900/25 bg-[#110e0b]/92 backdrop-blur-md px-3 sm:px-4 py-2.5 shadow-[0_4px_24px_rgba(0,0,0,0.45)]">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <div className="p-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-400">
@@ -1358,54 +1502,135 @@ export default function App() {
             </div>
             <div>
               <h1 className="font-bold text-sm sm:text-base tracking-tight text-amber-50">
-                SchachStrategie v4 • Pro Salon
+                SchachMaster • Pro Salon
               </h1>
               <p className="text-[11px] text-stone-400 hidden sm:block">
-                1500 → 2100 Elo • Active Trainer, Stockfish Multi-PV & Game Review
+                Eröffnungen (32 Repertoires) • Strategie • Endspiel-Sparring • Game Review
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5 max-w-full">
-            {[
-              { id: 'dashboard', label: 'Heute', icon: Target, activeCls: 'bg-amber-500 text-stone-950' },
-              { id: 'sparring', label: 'Sparring', icon: Swords, activeCls: 'bg-emerald-600 text-white' },
-              { id: 'quiz', label: 'Quiz', icon: Brain, activeCls: 'bg-amber-500 text-stone-950' },
-              { id: 'drills', label: 'Drills', icon: Zap, activeCls: 'bg-rose-600 text-white' },
-              { id: 'pgn', label: 'Partien', icon: Search, activeCls: 'bg-cyan-600 text-white' },
-              { id: 'book', label: 'Buch', icon: BookOpen, activeCls: 'bg-indigo-600 text-white' }
-            ].map((nav) => {
-              const Icon = nav.icon;
-              return (
-                <button
-                  key={nav.id}
-                  onClick={() => setMode(nav.id)}
-                  className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition ${
-                    mode === nav.id
-                      ? `${nav.activeCls} shadow`
-                      : 'bg-stone-900 text-stone-300 hover:bg-stone-800 border border-stone-800'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{nav.label}</span>
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-1.5 max-w-full">
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+              {[
+                { id: 'dashboard', label: 'Heute', icon: Target, activeCls: 'bg-amber-500 text-stone-950' },
+                { id: 'openings', label: 'Eröffnungen', icon: Compass, activeCls: 'bg-sky-400 text-stone-950', prefetch: true },
+                { id: 'sparring', label: 'Sparring', icon: Swords, activeCls: 'bg-emerald-600 text-white' },
+                { id: 'quiz', label: 'Quiz', icon: Brain, activeCls: 'bg-amber-500 text-stone-950' },
+                { id: 'drills', label: 'Drills', icon: Zap, activeCls: 'bg-rose-600 text-white' },
+                { id: 'pgn', label: 'Partien', icon: Search, activeCls: 'bg-cyan-600 text-white' },
+                { id: 'book', label: 'Buch', icon: BookOpen, activeCls: 'bg-indigo-600 text-white' }
+              ].map((nav) => {
+                const Icon = nav.icon;
+                return (
+                  <button
+                    key={nav.id}
+                    onMouseEnter={nav.prefetch ? () => import('./openings/OpeningsWorkspace') : undefined}
+                    onClick={() => setMode(nav.id)}
+                    className={`salon-btn shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition cursor-pointer ${
+                      mode === nav.id
+                        ? `${nav.activeCls} shadow`
+                        : 'bg-stone-900 text-stone-300 hover:bg-stone-800 border border-stone-800'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{nav.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-            <button
-              onClick={() =>
-                setBoardTheme((t) => (t === 'walnut' ? 'oak' : t === 'oak' ? 'slate' : 'walnut'))
-              }
-              title={`Brett-Design: ${themeObj.name}`}
-              className="shrink-0 p-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-amber-300"
-            >
-              <Palette className="w-4 h-4" />
-            </button>
+            {isOffline ? (
+              <span className="hidden xl:inline-flex shrink-0 items-center gap-1 px-2 py-1 rounded-lg bg-cyan-950/80 border border-cyan-700/60 text-cyan-300 text-[10px] font-bold">
+                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                Offline
+              </span>
+            ) : swReady ? (
+              <span
+                className="hidden xl:inline-flex shrink-0 items-center gap-1 px-2 py-1 rounded-lg bg-emerald-950/60 border border-emerald-800/60 text-emerald-300 text-[10px] font-bold"
+                title="Alle App-Dateien im Offline-Cache gespeichert"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                Offline bereit
+              </span>
+            ) : null}
+
+            {installPromptEvent && (
+              <button
+                onClick={handleInstallPwa}
+                title="Als Offline-App installieren"
+                className="shrink-0 p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-stone-950 font-bold cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+            )}
+
+            {/* Globales Brett-Design (5 Themes für beide Bereiche) */}
+            <div className="relative shrink-0" ref={themeMenuRef}>
+              <button
+                onClick={() => setThemeMenuOpen((o) => !o)}
+                title={`Brett-Design: ${themeObj.name}`}
+                className="salon-btn px-2 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-amber-900/40 text-amber-300 flex items-center gap-1.5 cursor-pointer"
+              >
+                <span className="grid grid-cols-2 w-3.5 h-3.5 rounded-[3px] overflow-hidden ring-1 ring-amber-200/30">
+                  <span style={{ backgroundColor: themeObj.lightColor }} />
+                  <span style={{ backgroundColor: themeObj.darkColor }} />
+                  <span style={{ backgroundColor: themeObj.darkColor }} />
+                  <span style={{ backgroundColor: themeObj.lightColor }} />
+                </span>
+                <Palette className="w-3.5 h-3.5 hidden sm:block" />
+              </button>
+
+              {themeMenuOpen && (
+                <div className="absolute right-0 mt-2 w-56 salon-panel border border-amber-900/40 rounded-2xl p-2 z-50 space-y-1">
+                  <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-300/80 flex items-center gap-1.5">
+                    <Palette className="w-3 h-3" />
+                    <span>Brett-Design wählen</span>
+                  </div>
+                  {BOARD_THEME_LIST.map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => {
+                        setBoardTheme(t.id);
+                        setThemeMenuOpen(false);
+                      }}
+                      className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center gap-2.5 transition cursor-pointer ${
+                        boardTheme === t.id
+                          ? 'bg-amber-500/20 border border-amber-400/50 text-amber-100'
+                          : 'hover:bg-stone-800/80 border border-transparent text-stone-300'
+                      }`}
+                    >
+                      <span className="grid grid-cols-2 w-6 h-6 rounded-md overflow-hidden ring-1 ring-amber-200/30 shrink-0 shadow-sm">
+                        <span style={{ backgroundColor: t.lightColor }} />
+                        <span style={{ backgroundColor: t.darkColor }} />
+                        <span style={{ backgroundColor: t.darkColor }} />
+                        <span style={{ backgroundColor: t.lightColor }} />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold leading-tight">{t.name}</div>
+                        <div className="text-[10px] text-stone-400 truncate">{t.subtitle}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
 
-      {/* HAUPTBEREICH */}
+      {/* HAUPTBEREICH: Entweder gekapselte Eröffnungs-App (Lazy) ODER Strategie & Endspiel */}
+      {isOpeningsMode ? (
+        <Suspense
+          fallback={
+            <div className="flex-1 flex items-center justify-center p-10 text-stone-400 text-sm font-bold">
+              Lade Eröffnungs-Masterclass (32 Repertoires &amp; Atlas)…
+            </div>
+          }
+        >
+          <OpeningsWorkspace boardThemeId={boardTheme} isOffline={isOffline} />
+        </Suspense>
+      ) : (
       <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* LINKE SPALTE: HOLZ-BRETT & MULTI-PV ENGINE */}
         <div className="lg:col-span-6 flex flex-col gap-3">
@@ -1507,7 +1732,10 @@ export default function App() {
           )}
 
           {/* HOLZ-SCHACHBRETT */}
-          <div className={`w-full max-w-[552px] mx-auto wood-board-outer ${themeObj.frameClass}`}>
+          <div
+            className="w-full max-w-[552px] mx-auto wood-board-outer"
+            style={themeObj.frameStyle}
+          >
             <div className="wood-board-inner">
               <Chessboard
                 options={{
@@ -1515,8 +1743,8 @@ export default function App() {
                   boardOrientation,
                   arrows: boardArrows,
                   squareStyles: customSquareStyles,
-                  lightSquareStyle: { backgroundColor: themeObj.light },
-                  darkSquareStyle: { backgroundColor: themeObj.dark },
+                  lightSquareStyle: themeObj.lightSquareStyle,
+                  darkSquareStyle: themeObj.darkSquareStyle,
                   onSquareClick: handleSquareClick,
                   onPieceDrop: handlePieceDrop,
                   animationDurationInMs: 180
@@ -1683,7 +1911,11 @@ export default function App() {
               woodpecker={woodpecker}
               bpScore={bpScore}
               gameArchive={gameArchive}
+              openingStats={openingStats}
               onNavigate={(target) => setMode(target)}
+              onExportBackup={handleExportBackup}
+              onImportBackup={handleImportBackup}
+              backupStatus={backupStatus}
             />
           )}
 
@@ -1875,6 +2107,7 @@ export default function App() {
           )}
         </div>
       </main>
+      )}
 
       {/* UNTERVERWANDLUNGS-MODAL */}
       {pendingPromotion && (
