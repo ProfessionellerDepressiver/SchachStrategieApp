@@ -295,4 +295,141 @@ export const SPARRING_ENDGAMES = [
       'Nach Lxh7+ Kxh7 Sg5+ Kg8 Dh5 Te8 ist der schwarze König komplett schutzlos! Spiele jetzt Dxf7+! Kh8 Dh5+ Kg8 Dh7+ und führe den Mattangriff sauber zu Ende.',
     goalText: 'Führe den Mattangriff gegen Stockfish zum Sieg.'
   }
+,
+  // --- NEUE SPARRING-STELLUNGEN v4.0 (inkl. Schwarz-Perspektive, Triangulation, Springer) ---
+  {
+    id: 'sp-triangulation',
+    group: 'Pflicht-Gewinne',
+    title: 'Triangulation (Dreiecksmanöver & Zugzwang)',
+    difficulty: '1650–2000 Elo',
+    goalType: 'win',
+    targetMoves: 10,
+    side: 'white',
+    fen: '3k4/8/2p1K3/2P5/3P4/8/8/8 w - - 0 1',
+    hintMove: 'Kd6',
+    blunderThreshold: 2.0,
+    concept:
+      'Dränge den schwarzen König mit Kd6! oder einem Dreiecksmanöver (Kf5-e5-d6) aus der Verteidigung von c6 und erobere den Bauern im Zugzwang!',
+    goalText: 'Gewinne durch Königszugzwang gegen Stockfish.'
+  },
+  {
+    id: 'sp-black-outside-passer',
+    group: 'Pflicht-Gewinne',
+    title: 'Schwarz am Zug: Entfernter Freibauer (Quadratregel)',
+    difficulty: '1500–1800 Elo',
+    goalType: 'win',
+    targetMoves: 8,
+    side: 'black',
+    fen: '8/5pp1/6k1/8/1p6/5PP1/6KP/8 b - - 0 36',
+    hintMove: 'b3',
+    blunderThreshold: 2.5,
+    concept:
+      'Der weiße König steht auf g2 weit außerhalb des Quadrats von b3! Schiebe ...b3-b2-b1=D sofort durch.',
+    goalText: 'Verwandle deinen Freibauern als Schwarz!'
+  },
+  {
+    id: 'sp-black-lucena',
+    group: 'Pflicht-Gewinne',
+    title: 'Schwarz am Zug: Lucena-Brücke gespiegelt',
+    difficulty: '1550–1950 Elo',
+    goalType: 'win',
+    targetMoves: 12,
+    side: 'black',
+    fen: '2r5/R7/8/8/8/8/4p1K1/4k3 b - - 0 1',
+    hintMove: 'Rc5',
+    blunderThreshold: 2.0,
+    concept:
+      'Baue die Brücke auf deiner 4. Reihe (5. Reihe: ...Tc5!), laufe mit dem König über d2-e3-d3-e4 heraus und blockiere das Schach mit ...Te5!.',
+    goalText: 'Gewinne die gespiegelte Lucena-Stellung als Schwarz.'
+  },
+  {
+    id: 'sp-knight-endgame-win',
+    group: 'Praxis-Verwertung',
+    title: 'Springer-Endspiel: Entfernter Freibauer + Aktivität',
+    difficulty: '1600–1950 Elo',
+    goalType: 'win',
+    targetMoves: 12,
+    side: 'white',
+    fen: '8/5ppk/7p/1P6/3N4/5PP1/4n1KP/8 w - - 0 38',
+    hintMove: 'Nxe2',
+    blunderThreshold: 2.2,
+    concept:
+      'Nach Sxe2! entsteht sofort ein elementar gewonnenes Bauernendspiel, weil Schwarz außerhalb des Quadrats von b6 steht!',
+    goalText: 'Wickle ins gewonnene Bauernendspiel ab.'
+  },
+  {
+    id: 'sp-black-rook-7th',
+    group: 'Praxis-Verwertung',
+    title: 'Schwarz am Zug: Turm auf die 2. Reihe & Mehrbauer verwerten',
+    difficulty: '1550–1900 Elo',
+    goalType: 'win',
+    targetMoves: 14,
+    side: 'black',
+    fen: '4r1k1/pp3ppp/8/2p5/4p3/2P2P2/PP2K1PP/4R3 b - - 0 28',
+    hintMove: 'exf3+',
+    blunderThreshold: 2.0,
+    concept:
+      'Schlage mit ...exf3+! mit Schach, gewinne einen weiteren Bauern oder tausche Türme ins klar gewonnene Bauernendspiel.',
+    goalText: 'Verwerte deinen Vorteil als Schwarz gegen Stockfish.'
+  },
+  {
+    id: 'sp-queen-passer-win',
+    group: 'Praxis-Verwertung',
+    title: 'Damenendspiel: Freibauer mit der Dame begleiten',
+    difficulty: '1650–2000 Elo',
+    goalType: 'win',
+    targetMoves: 12,
+    side: 'white',
+    fen: '6k1/5pp1/7p/3P4/3Q4/5q2/5PPP/6K1 w - - 0 34',
+    hintMove: 'gxf3',
+    blunderThreshold: 2.5,
+    concept:
+      'Nimm die freie Dame auf f3 oder begleite deinen d-Freibauern sicher nach d8 – achte immer auf Grundreihen-Schachs!',
+    goalText: 'Gewinne das Damenendspiel sauber.'
+  },
+  {
+    id: 'sp-exchange-down-fortress',
+    group: 'Remis-Rettung',
+    title: 'Minusqualität halten: Läufer-Festung auf dunklen Feldern',
+    difficulty: '1650–2000 Elo',
+    goalType: 'draw',
+    targetMoves: 10,
+    side: 'black',
+    fen: '6k1/5pp1/4b2p/8/8/5PP1/4R1KP/8 b - - 0 35',
+    hintMove: 'Kf8',
+    blunderThreshold: 1.8,
+    concept:
+      'Alle Bauern stehen auf demselben Flügel! Halte deinen König nah bei den Bauern (...Kf8-e7), stelle die Bauern nicht auf die Farbe des Gegners und tausche möglichst viele Bauern ab.',
+    goalText: 'Halte 10 Züge Remis trotz Minusqualität.'
+  },
+  {
+    id: 'sp-black-adv-piece',
+    group: 'Mittelspiel-Verwertung',
+    title: 'Schwarz am Zug: Mehrfigur im Mittelspiel sicher verwerten (+3)',
+    difficulty: '1500–1850 Elo',
+    goalType: 'win',
+    targetMoves: 12,
+    side: 'black',
+    fen: 'r1bq1rk1/pp2bppp/2n1pn2/3p4/3P4/2P1PN2/PP3PPP/R2QKB1R b KQ - 0 10',
+    hintMove: 'Ne4',
+    blunderThreshold: 2.2,
+    concept:
+      'Du hast eine ganze Leichtfigur mehr! Konsolidiere dein Zentrum, vermeide unnötige Risiken und tausche Figuren ab.',
+    goalText: 'Verwerte die Mehrfigur als Schwarz gegen Stockfish.'
+  },
+  {
+    id: 'sp-adv-queenside-majority',
+    group: 'Mittelspiel-Verwertung',
+    title: 'Freibauer + Damenflügel-Mehrheit verwerten',
+    difficulty: '1600–1950 Elo',
+    goalType: 'win',
+    targetMoves: 14,
+    side: 'white',
+    fen: '2r2rk1/4bppp/p3p3/1p1p4/1P6/P3BN2/2Q2PPP/2RR2K1 w - - 0 22',
+    hintMove: 'Qxc8',
+    blunderThreshold: 2.0,
+    concept:
+      'Mit Dxc8! Txc8 Txc8+ Lf8 Lc5! eroberst du die 8. Reihe und fesselst den schwarzen Läufer entscheidend!',
+    goalText: 'Wickle in die gewonnene Taktik ab und gewinne.'
+  }
 ];

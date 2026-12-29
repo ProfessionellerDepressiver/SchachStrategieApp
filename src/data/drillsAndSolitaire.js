@@ -102,6 +102,151 @@ export const BLUNDER_PREVENTER_DRILLS = [
     explanation:
       '...d5! kontert sofort im Zentrum und stoppt den weißen Angriff. ...h6? gibt Weiß nur einen Angriffshaken für h4-h5!'
   }
+,
+  {
+    id: 'bp-9',
+    title: 'Französisch: Welcher Gegenstoß ist richtig?',
+    rating: '1500 Elo',
+    side: 'black',
+    fen: 'rnbqkbnr/ppp2ppp/4p3/3pP3/3P4/8/PPP2PPP/RNBQKBNR b KQkq - 0 3',
+    optionA: { move: 'c5', label: 'c5' },
+    optionB: { move: 'f6', label: 'f6' },
+    safeOption: 'A',
+    explanation:
+      '3... c5! greift die Basis d4 der Bauernkette an. 3... f6? schwächt deinen unrochierten König gefährlich!'
+  },
+  {
+    id: 'bp-10',
+    title: 'Greek Gift: Sofort opfern oder vorbereiten?',
+    rating: '1600 Elo',
+    side: 'white',
+    fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2PB1N2/PP3PPP/R1BQ1RK1 w - - 0 9',
+    optionA: { move: 'Qe2', label: 'De2' },
+    optionB: { move: 'Bxh7+', label: 'Lxh7+' },
+    safeOption: 'B',
+    explanation:
+      'Lxh7+! Kxh7 Sg5+ Kg8 Dh5! gewinnt forciert. De2? lässt Schwarz mit ...Te8 und ...Sf8 entkommen!'
+  },
+  {
+    id: 'bp-11',
+    title: 'Läuferpaar im Endspiel: Gieriger Bauernraub oder Kontrolle?',
+    rating: '1650 Elo',
+    side: 'white',
+    fen: '6k1/pp3pp1/2n1b2p/8/8/2B1B1P1/PP3P1P/6K1 w - - 0 27',
+    optionA: { move: 'Bxa7', label: 'Lxa7' },
+    optionB: { move: 'a3', label: 'a3' },
+    safeOption: 'B',
+    explanation:
+      'a3! behält das starke Läuferpaar und nimmt dem Springer Felder. Gieriges Lxa7?? verliert nach ...Sxa7 einfach eine ganze Figur!'
+  },
+  {
+    id: 'bp-12',
+    title: 'Spanier Prophylaxe: ...b5 stoppen oder ignorieren?',
+    rating: '1550 Elo',
+    side: 'white',
+    fen: 'r1bq1rk1/1pp1bppp/p1np1n2/4p3/4P3/1BP2N2/PP1P1PPP/RNBQR1K1 w - - 2 8',
+    optionA: { move: 'a4', label: 'a4' },
+    optionB: { move: 'Na3', label: 'Sa3' },
+    safeOption: 'A',
+    explanation:
+      'a4! erstickt ...b5 im Keim. Sa3? stellt den Springer ins Abseits und erlaubt sofortiges ...b5!'
+  },
+  {
+    id: 'bp-13',
+    title: 'Entwicklungsvorsprung: Öffnen oder abwarten?',
+    rating: '1500 Elo',
+    side: 'white',
+    fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 4 5',
+    optionA: { move: 'a3', label: 'a3' },
+    optionB: { move: 'd4', label: 'd4' },
+    safeOption: 'B',
+    explanation:
+      'd4! öffnet sofort das Zentrum gegen den unrochierten König. a3? schenkt Schwarz die Rochade!'
+  },
+  {
+    id: 'bp-14',
+    title: 'Karlsbader Struktur: Minderheitsangriff oder Springer-Tausch?',
+    rating: '1600 Elo',
+    side: 'white',
+    fen: 'r1bq1rk1/pp1n1ppp/2pbpn2/8/3P4/2NBPN2/PP1B1PPP/R2Q1RK1 w - - 0 10',
+    optionA: { move: 'Rb1', label: 'Tb1' },
+    optionB: { move: 'Ne5', label: 'Se5' },
+    safeOption: 'A',
+    explanation:
+      'Tb1! startet den Minderheitsangriff (b4-b5). Se5? Sxe5 dxe5 Lxe5 verliert deinen starken Läufer d3!'
+  },
+  {
+    id: 'bp-15',
+    title: 'Abtausch-Falle im Springerendspiel',
+    rating: '1650 Elo',
+    side: 'white',
+    fen: '6k1/5pp1/4p2p/3nP3/3N1P2/6P1/6KP/8 w - - 0 35',
+    optionA: { move: 'Nxe6', label: 'Sxe6' },
+    optionB: { move: 'Kf3', label: 'Kf3' },
+    safeOption: 'B',
+    explanation:
+      'Kf3! aktiviert den König nach e4 und gewinnt. Sxe6? fxe6 schenkt Schwarz ein blockiertes Remis-Bauernendspiel!'
+  },
+  {
+    id: 'bp-16',
+    title: 'Gelfands Squeeze: Ruhe oder verfrühtes b4?',
+    rating: '1700 Elo',
+    side: 'white',
+    fen: 'r1bq1rk1/pp1n1pbp/3p1np1/2pPp3/2P1P3/2N2N2/PP2BPPP/R1BQ1RK1 w - - 2 10',
+    optionA: { move: 'Ne1', label: 'Se1' },
+    optionB: { move: 'b4', label: 'b4' },
+    safeOption: 'A',
+    explanation:
+      'Se1-d3! perfektioniert deine Figuren. b4? cxb4! schenkt dem schwarzen Springer sofort das Traumfeld c5!'
+  },
+  {
+    id: 'bp-17',
+    title: 'Saavedra-Studie: Erster Schlüsselzug',
+    rating: '1750 Elo',
+    side: 'white',
+    fen: '8/8/1KP5/3r4/8/8/8/k7 w - - 0 1',
+    optionA: { move: 'Kc7', label: 'Kc7' },
+    optionB: { move: 'c7', label: 'c7' },
+    safeOption: 'B',
+    explanation:
+      'Nur 1. c7! gewinnt im Zickzack. 1. Kc7? Tc5! schneidet den Bauern ab und hält sofort Remis!'
+  },
+  {
+    id: 'bp-18',
+    title: 'Tarraschs Regel im Turmendspiel',
+    rating: '1550 Elo',
+    side: 'black',
+    fen: '6k1/5ppp/8/1P6/8/5PP1/r5KP/1R6 b - - 0 32',
+    optionA: { move: 'Ra8', label: 'Ta8' },
+    optionB: { move: 'Kf8', label: 'Kf8' },
+    safeOption: 'A',
+    explanation:
+      '...Ta8! bringt den Turm hinter den Freibauern. ...Kf8? b6! Ta8 b7 Tb8 mauert den Turm ein!'
+  },
+  {
+    id: 'bp-19',
+    title: 'Falscher Randbauer: Die rettende Ecke!',
+    rating: '1500 Elo',
+    side: 'black',
+    fen: '6k1/8/7P/6K1/8/8/8/5B2 b - - 0 1',
+    optionA: { move: 'Kf7', label: 'Kf7' },
+    optionB: { move: 'Kh8', label: 'Kh8' },
+    safeOption: 'B',
+    explanation:
+      '...Kh8! erreicht die dunkle Ecke, die der weißfeldrige Läufer nicht kontrolliert – Remis! ...Kf7? verliert sofort gegen h7!'
+  },
+  {
+    id: 'bp-20',
+    title: 'Lange Rochade: Prophylaxe oder Abtausch?',
+    rating: '1600 Elo',
+    side: 'white',
+    fen: 'r1bq1rk1/pp2ppbp/2np1np1/8/3NP3/2N1BP2/PPPQ2PP/2KR1B1R w - - 2 10',
+    optionA: { move: 'Kb1', label: 'Kb1' },
+    optionB: { move: 'Nxc6', label: 'Sxc6' },
+    safeOption: 'A',
+    explanation:
+      'Kb1! sichert deinen König und a2. Sxc6? bxc6 öffnet Schwarz die halboffene b-Linie direkt auf deinen König!'
+  }
 ];
 
 export const SOLITAIRE_GAMES = [
@@ -149,6 +294,46 @@ export const SOLITAIRE_GAMES = [
     notes: {
       0: 'Die schwarze Dame hängt – und danach startet der vernichtende Königsangriff f5!.',
       2: 'f5! reißt die f-Linie gegen den schwarzen König auf.'
+    }
+  }
+,
+  {
+    id: 'sol-kasparov-karpov-1985',
+    title: 'Kasparow vs. Karpow (WM 1985, Partie 16 – Schwarz!)',
+    subtitle: 'Karpows unsterblicher Oktopus-Springer auf d3',
+    side: 'black',
+    startFen: 'r2qr1k1/5ppp/p4n2/1pbP1bB1/1n6/N1N2B2/PP1Q1PPP/3R1RK1 b - - 1 16',
+    moves: ['Nd3', 'Nab1', 'h6', 'Bh4', 'b4', 'Na4', 'Bd6', 'Bg3', 'Rc8', 'b3', 'g5', 'Bxd6', 'Qxd6'],
+    notes: {
+      0: '16... Sd3! – Karpow pflanzt den Oktopus-Springer tief ins weiße Lager!',
+      4: '18... b4! – Vertreibt den Verteidiger c3 und erobert Raum.',
+      10: '21... g5! – Dynamische Einschnürung am Königsflügel!'
+    }
+  },
+  {
+    id: 'sol-morphy-opera-1858',
+    title: 'Paul Morphy – Die Opernpartie (Paris 1858)',
+    subtitle: 'Reine Entwicklung, Opfer & Matt auf der offenen d-Linie',
+    side: 'white',
+    startFen: 'rn2kb1r/p3qppp/2p2n2/1p2p1B1/2B1P3/1QN5/PPP2PPP/R3K2R w KQkq - 0 10',
+    moves: ['Nxb5', 'cxb5', 'Bxb5+', 'Nbd7', 'O-O-O', 'Rd8', 'Rxd7', 'Rxd7', 'Rd1', 'Qe6', 'Bxd7+', 'Nxd7', 'Qb8+', 'Nxb8', 'Rd8#'],
+    notes: {
+      0: '10. Sxb5! – Morphy opfert die Figur für vernichtenden Angriff auf den unrochierten König!',
+      4: '12. 0-0-0! – Bringt den letzten Turm mit Tempo auf die d-Linie.',
+      12: '16. Db8+!! – Legendäres Damenopfer zum Grundreihenmatt Td8#!'
+    }
+  },
+  {
+    id: 'sol-fischer-spassky-1972',
+    title: 'Bobby Fischer vs. Boris Spassky (WM 1972, Partie 6)',
+    subtitle: 'Die vielleicht harmonischste Positionspartie aller Zeiten',
+    side: 'white',
+    startFen: '2r2qk1/r2n2p1/p3p2p/2pp4/8/Q3P3/PP2BPPP/2R2RK1 w - - 0 20',
+    moves: ['e4', 'd4', 'f4', 'Qe7', 'e5', 'Rb8', 'Bc4', 'Kh8', 'Qh3', 'Nf8', 'b3', 'a5', 'f5'],
+    notes: {
+      0: '20. e4! – Fischer sprengt das Zentrum genau im richtigen Moment.',
+      2: '21. f4! – Bereitet den unaufhaltsamen Vorstoß e5 und f5 vor.',
+      6: '23. Lc4! – Fesselt den schwachen Bauern e6 dauerhaft.'
     }
   }
 ];

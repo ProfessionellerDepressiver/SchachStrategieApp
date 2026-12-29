@@ -68,34 +68,18 @@ export const MOVE_CLASS_META = {
   }
 };
 
-/**
- * Vollständige Chess.com-Style Partie-Auswertung:
- * - Eval-Verlauf für den interaktiven Graphen & das Analysebrett
- * - Genauigkeit (Accuracy %) für Weiß & Schwarz
- * - Zug-Klassifizierung inkl. Brillant (!!), Großartig (!), Fragwürdig (?!), Fehler (?), Patzer (??)
- * - from/to Felder für farbige Brett-Markierungen
- * - Automatisch extrahierte Patzer-Trainingsaufgaben
- */
-export function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
-  if (!pgnText || !pgnText.trim()) {
-    throw new Error('Bitte füge zuerst den PGN-Text deiner Partie ein.');
+function detectGamePhase(fen, moveNum) {
+  if (moveNum <= 10) return 'opening';
+  const boardPart = fen.split(' ')[0];
+  let nonKingPieces = 0;
+  for (let i = 0; i < boardPart.length; i++) {
+    const ch = boardPart[i].toLowerCase();
+    if (ch === 'q' || ch === 'r' || ch === 'b' || ch === 'n') nonKingPieces++;
   }
+  return nonKingPieces <= 6 ? 'endgame' : 'midgame';
+}
 
-  const chess = new Chess();
-  try {
-    chess.loadPgn(pgnText.trim());
-  } catch {
-    throw new Error(
-      'Der PGN-Text konnte nicht gelesen werden. Kopiere bitte die komplette PGN-Partie von chess.com oder Lichess.'
-    );
-  }
-
-  const headers = chess.header();
-  const history = chess.history({ verbose: true });
-  if (history.length < 6) {
-    throw new Error('Die Partie ist zu kurz (mindestens 6 Halbzüge benötigt).');
-  }
-
+function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, isDeep) {
   const userColor = userSide === 'black' ? 'b' : 'w';
   const replay = new Chess();
 
@@ -107,7 +91,7 @@ export function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
       from: null,
       to: null,
       color: 'w',
-      evalWhite: 0.2,
+      evalWhite: Number((evalsWhite[0] ?? 0.2).toFixed(1)),
       fen: replay.fen(),
       fenBefore: replay.fen(),
       drop: 0,
@@ -120,39 +104,26 @@ export function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
     w: { brilliant: 0, great: 0, best: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 },
     b: { brilliant: 0, great: 0, best: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 }
   };
-
+  const phaseBlunders = { opening: 0, midgame: 0, endgame: 0 };
   const accPoints = { w: [], b: [] };
   const candidates = [];
 
   for (let i = 0; i < history.length; i++) {
     const mv = history[i];
-    const moverColor = mv.color; // 'w' or 'b'
+    const moverColor = mv.color;
     const sign = moverColor === 'w' ? 1 : -1;
+    const moveNum = Math.floor(i / 2) + 1;
 
     const fenBefore = replay.fen();
-    const evalBeforeWhite = runFallbackEngine(fenBefore).numericEval;
-    const evalBeforeMover = evalBeforeWhite * sign;
-
     replay.move(mv);
     const fenAfter = replay.fen();
-    const evalAfterWhite = runFallbackEngine(fenAfter).numericEval;
 
-    // 1-Ply taktischer Check (sofortige Gegenschläge)
-    let worstForMover = evalAfterWhite * sign;
-    const oppMoves = replay.moves({ verbose: true });
-    for (const om of oppMoves) {
-      if (om.captured || om.san.includes('+') || om.promotion) {
-        replay.move(om);
-        const e = runFallbackEngine(replay.fen()).numericEval * sign;
-        if (e < worstForMover) worstForMover = e;
-        replay.undo();
-      }
-    }
+    const evalBeforeMover = (evalsWhite[i] ?? 0) * sign;
+    const evalAfterMover = (evalsWhite[i + 1] ?? 0) * sign;
 
-    const drop = Math.max(0, evalBeforeMover - worstForMover);
-    const gain = Math.max(0, worstForMover - evalBeforeMover);
+    const drop = Math.max(0, evalBeforeMover - evalAfterMover);
+    const gain = Math.max(0, evalAfterMover - evalBeforeMover);
 
-    // Klassifizierung wie bei Chess.com (inkl. Brillant !! & Großartig !)
     let classification = 'best';
     if (i < 4) {
       classification = 'book';
@@ -172,12 +143,12 @@ export function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
       accPoints[moverColor].push(75);
     } else if (
       drop <= 0.15 &&
-      (gain >= 1.8 || (mv.san.includes('#')) || (mv.captured && mv.san.includes('+') && gain >= 1.0))
+      (mv.san.includes('#') || gain >= 1.8 || (mv.captured && mv.san.includes('+') && gain >= 0.9))
     ) {
       classification = 'brilliant';
       counts[moverColor].brilliant++;
       accPoints[moverColor].push(100);
-    } else if (drop <= 0.15 && (gain >= 0.8 || mv.san.includes('+'))) {
+    } else if (drop <= 0.15 && (gain >= 0.7 || (bestMovesBefore[i] && mv.san === bestMovesBefore[i] && evalAfterMover >= 1.5))) {
       classification = 'great';
       counts[moverColor].great++;
       accPoints[moverColor].push(100);
@@ -191,11 +162,16 @@ export function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
       accPoints[moverColor].push(100);
     }
 
-    const plottedEvalWhite = Math.max(-8, Math.min(8, evalAfterWhite));
+    if (moverColor === userColor && (classification === 'blunder' || classification === 'mistake')) {
+      const ph = detectGamePhase(fenBefore, moveNum);
+      phaseBlunders[ph]++;
+    }
+
+    const plottedEvalWhite = Math.max(-8, Math.min(8, evalsWhite[i + 1] ?? 0));
 
     timeline.push({
       ply: i + 1,
-      moveNum: Math.floor(i / 2) + 1,
+      moveNum,
       san: mv.san,
       from: mv.from,
       to: mv.to,
@@ -205,48 +181,24 @@ export function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
       fenBefore,
       drop: Number(drop.toFixed(1)),
       gain: Number(gain.toFixed(1)),
+      bestMove: bestMovesBefore[i] || null,
       classification
     });
 
-    // Patzer-Aufgaben für die gewählte Farbe sammeln
     if (moverColor === userColor && i >= 6 && drop >= 1.2) {
-      const testBoard = new Chess(fenBefore);
-      const legalMoves = testBoard.moves({ verbose: true });
-      let bestAltMove = null;
-      let bestAltScore = -999;
-
-      for (const lm of legalMoves) {
-        if (lm.san === mv.san) continue;
-        testBoard.move(lm);
-        let scoreAfter = runFallbackEngine(testBoard.fen()).numericEval * sign;
-        const oppReplies = testBoard.moves({ verbose: true });
-        for (const orp of oppReplies) {
-          if (orp.captured || orp.san.includes('+')) {
-            testBoard.move(orp);
-            const e2 = runFallbackEngine(testBoard.fen()).numericEval * sign;
-            if (e2 < scoreAfter) scoreAfter = e2;
-            testBoard.undo();
-          }
-        }
-        testBoard.undo();
-        if (scoreAfter > bestAltScore) {
-          bestAltScore = scoreAfter;
-          bestAltMove = lm.san;
-        }
-      }
-
-      if (bestAltMove && bestAltScore - worstForMover >= 0.9) {
+      const bestAlt = bestMovesBefore[i] || null;
+      if (bestAlt && bestAlt !== mv.san) {
         candidates.push({
           id: `blunder-${Date.now()}-${i}`,
           ply: i + 1,
-          moveNumber: Math.floor(i / 2) + 1,
+          moveNumber: moveNum,
           side: userSide,
           fen: fenBefore,
           blunderMove: mv.san,
-          bestMove: bestAltMove,
+          bestMove: bestAlt,
           drop: Number(drop.toFixed(1)),
-          title: `Zug ${Math.floor(i / 2) + 1}: Patzer ${mv.san}? korrigieren (-${drop.toFixed(1)})`,
-          explanation: `In deiner Partie hast du ${mv.san}? gespielt (Verlust ca. ${drop.toFixed(1)}). Probiere hier frei bessere Züge aus (z.B. ${bestAltMove})!`
+          title: `Zug ${moveNum}: Patzer ${mv.san}? korrigieren (-${drop.toFixed(1)})`,
+          explanation: `In deiner Partie hast du ${mv.san}? gespielt (Verlust ca. ${drop.toFixed(1)}). Stärker war z. B. ${bestAlt} – probiere es frei auf dem Brett aus!`
         });
       }
     }
@@ -256,18 +208,136 @@ export function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
   const blunders = candidates.slice(0, maxPuzzles);
 
   const calcAcc = (arr) =>
-    arr.length === 0
-      ? 100
-      : Math.round(arr.reduce((sum, v) => sum + v, 0) / arr.length);
+    arr.length === 0 ? 100 : Math.round(arr.reduce((s, v) => s + v, 0) / arr.length);
 
   return {
+    id: `review-${Date.now()}`,
+    analyzedAt: new Date().toLocaleDateString('de-DE'),
+    isDeep,
+    userSide,
     whiteName: headers.White && headers.White !== '?' ? headers.White : 'Weiß',
     blackName: headers.Black && headers.Black !== '?' ? headers.Black : 'Schwarz',
     result: headers.Result || '*',
     whiteAccuracy: calcAcc(accPoints.w),
     blackAccuracy: calcAcc(accPoints.b),
     counts,
+    phaseBlunders,
     timeline,
     blunders
   };
+}
+
+// 1. Schneller Sofort-Scan (1-Ply taktisch)
+export function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5) {
+  if (!pgnText || !pgnText.trim()) {
+    throw new Error('Bitte füge zuerst den PGN-Text deiner Partie ein.');
+  }
+  const chess = new Chess();
+  try {
+    chess.loadPgn(pgnText.trim());
+  } catch {
+    throw new Error('Der PGN-Text konnte nicht gelesen werden.');
+  }
+  const headers = chess.header();
+  const history = chess.history({ verbose: true });
+  if (history.length < 6) {
+    throw new Error('Die Partie ist zu kurz (mindestens 6 Halbzüge benötigt).');
+  }
+
+  const replay = new Chess();
+  const evalsWhite = [runFallbackEngine(replay.fen()).numericEval];
+  const bestMovesBefore = [];
+
+  for (let i = 0; i < history.length; i++) {
+    const fenBefore = replay.fen();
+    const mv = history[i];
+    const sign = mv.color === 'w' ? 1 : -1;
+
+    // Besten 1-Ply Zug schätzen
+    const testB = new Chess(fenBefore);
+    let bestSan = mv.san;
+    let bestScore = -999;
+    for (const lm of testB.moves({ verbose: true })) {
+      testB.move(lm);
+      let sc = runFallbackEngine(testB.fen()).numericEval * sign;
+      for (const op of testB.moves({ verbose: true })) {
+        if (op.captured || op.san.includes('+')) {
+          testB.move(op);
+          const e = runFallbackEngine(testB.fen()).numericEval * sign;
+          if (e < sc) sc = e;
+          testB.undo();
+        }
+      }
+      testB.undo();
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestSan = lm.san;
+      }
+    }
+    bestMovesBefore.push(bestSan);
+
+    replay.move(mv);
+    let evalW = runFallbackEngine(replay.fen()).numericEval;
+    // Taktischer 1-Ply-Check
+    let worstForMover = evalW * sign;
+    for (const om of replay.moves({ verbose: true })) {
+      if (om.captured || om.san.includes('+') || om.promotion) {
+        replay.move(om);
+        const e = runFallbackEngine(replay.fen()).numericEval * sign;
+        if (e < worstForMover) worstForMover = e;
+        replay.undo();
+      }
+    }
+    evalsWhite.push(worstForMover * sign);
+  }
+
+  return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, false);
+}
+
+// 2. Echter Stockfish-Deep-Scan (Tiefe 10 pro Stellung mit Fortschrittsbalken!)
+export async function analyzeOwnGameDeep(pgnText, userSide = 'white', stockfishManager, onProgress, maxPuzzles = 5) {
+  if (!pgnText || !pgnText.trim()) {
+    throw new Error('Bitte füge zuerst den PGN-Text deiner Partie ein.');
+  }
+  const chess = new Chess();
+  try {
+    chess.loadPgn(pgnText.trim());
+  } catch {
+    throw new Error('Der PGN-Text konnte nicht gelesen werden.');
+  }
+  const headers = chess.header();
+  const history = chess.history({ verbose: true });
+  if (history.length < 6) {
+    throw new Error('Die Partie ist zu kurz (mindestens 6 Halbzüge benötigt).');
+  }
+
+  if (!stockfishManager || !stockfishManager.ready || stockfishManager.failed) {
+    return analyzeOwnGame(pgnText, userSide, maxPuzzles);
+  }
+
+  const replay = new Chess();
+  const fens = [replay.fen()];
+  for (let i = 0; i < history.length; i++) {
+    replay.move(history[i]);
+    fens.push(replay.fen());
+  }
+
+  const evalsWhite = [];
+  const bestMovesBefore = [];
+  const total = fens.length;
+
+  try {
+    for (let i = 0; i < total; i++) {
+      if (onProgress) onProgress(i + 1, total);
+      const res = await stockfishManager.evaluateFenOnce(fens[i], 10);
+      evalsWhite.push(res.numericEval ?? 0);
+      if (i < history.length) {
+        bestMovesBefore.push(res.bestMove?.san || null);
+      }
+    }
+  } finally {
+    stockfishManager.endBatchMode();
+  }
+
+  return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, true);
 }
