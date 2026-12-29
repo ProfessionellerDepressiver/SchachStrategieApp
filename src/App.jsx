@@ -55,19 +55,19 @@ const BOARD_THEMES = {
     name: 'Walnuss-Salon',
     light: '#f0d9b5',
     dark: '#b58863',
-    frame: 'border-[#5c3d28] shadow-[0_12px_40px_rgba(0,0,0,0.65)]'
+    frameClass: 'wood-board-walnut'
   },
   oak: {
     name: 'Honig-Eiche',
     light: '#f5e6cc',
     dark: '#c29b61',
-    frame: 'border-[#7a5832] shadow-[0_12px_40px_rgba(0,0,0,0.6)]'
+    frameClass: 'wood-board-oak'
   },
   slate: {
     name: 'Schiefer-Modern',
     light: '#e2e8f0',
     dark: '#64748b',
-    frame: 'border-slate-700 shadow-2xl'
+    frameClass: 'wood-board-slate'
   }
 };
 
@@ -95,10 +95,8 @@ export default function App() {
   const [pendingPromotion, setPendingPromotion] = useState(null);
   const [feedback, setFeedback] = useState(null);
 
-  // --- FEATURE 3: RECHNEN OHNE ZIEHEN (Peekchess-Modus) ---
-  const [calcMode, setCalcMode] = useState(false);
-  const [calcStartSq, setCalcStartSq] = useState(null);
-  const [calcArrows, setCalcArrows] = useState([]);
+  // --- FEATURE 3: SELBST ZIEHEN (Freies Ziehen für Weiß & Schwarz mit Engine-Pfeil) ---
+  const [freePlayMode, setFreePlayMode] = useState(false);
 
   // --- STOCKFISH ENGINE ---
   const [engineEval, setEngineEval] = useState({
@@ -429,8 +427,6 @@ export default function App() {
     setFeedback(null);
     setBlunderAlert(null);
     setIsEngineThinking(false);
-    setCalcArrows([]);
-    setCalcStartSq(null);
     waitingBlunderCheckRef.current = false;
   };
 
@@ -756,6 +752,23 @@ export default function App() {
     const mv = temp.move({ from, to, promotion });
     if (!mv) return false;
 
+    // 0. SELBST ZIEHEN (Frei für Weiß & Schwarz mit Live-Engine-Pfeil!)
+    if (freePlayMode) {
+      setGame(temp);
+      setFen(temp.fen());
+      setFenHistory((prev) => [...prev, temp.fen()]);
+      setMoveHistory((prev) => [...prev, mv.san]);
+      setSelectedSquare(null);
+      setLegalTargets([]);
+      setBlunderAlert(null);
+      playMoveSound(Boolean(mv.captured));
+      setFeedback({
+        type: 'info',
+        text: `Selbst ziehen (${mv.san}) • Am Zug: ${temp.turn() === 'w' ? 'Weiß' : 'Schwarz'} • Der türkise Pfeil zeigt die Stockfish-Empfehlung.`
+      });
+      return true;
+    }
+
     // 1. SPARRING (Eigene Seite + Stockfish-Seite manuell mit Best-Move-Pfeil ziehen!)
     if (mode === 'sparring') {
       const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
@@ -793,7 +806,6 @@ export default function App() {
       setMoveHistory((prev) => [...prev, mv.san]);
       setSelectedSquare(null);
       setLegalTargets([]);
-      setCalcArrows([]);
       playMoveSound(Boolean(mv.captured));
 
       if (
@@ -835,8 +847,7 @@ export default function App() {
         setMoveHistory((prev) => [...prev, mv.san]);
         setSelectedSquare(null);
         setLegalTargets([]);
-        setCalcArrows([]);
-        setQuizPhase('done');
+          setQuizPhase('done');
         playMoveSound(Boolean(mv.captured));
 
         if (!quizHadMistake) {
@@ -1062,21 +1073,6 @@ export default function App() {
   };
 
   const handleSquareClick = ({ square }) => {
-    // FEATURE 3: Rechnen ohne Ziehen (Pfeile einzeichnen!)
-    if (calcMode) {
-      if (!calcStartSq) {
-        setCalcStartSq(square);
-      } else {
-        if (calcStartSq !== square) {
-          setCalcArrows((prev) => [
-            ...prev,
-            { startSquare: calcStartSq, endSquare: square, color: '#eab308' }
-          ]);
-        }
-        setCalcStartSq(null);
-      }
-      return;
-    }
 
     if (selectedSquare) {
       if (selectedSquare === square) {
@@ -1105,13 +1101,13 @@ export default function App() {
   };
 
   const handlePieceDrop = ({ sourceSquare, targetSquare }) => {
-    if (calcMode || !targetSquare) return false;
+    if (!targetSquare) return false;
     return attemptMove(sourceSquare, targetSquare);
   };
 
   // Pfeile
   const boardArrows = useMemo(() => {
-    const arrows = [...calcArrows];
+    const arrows = [];
     const sanToArrow = (san, color) => {
       if (!san) return null;
       try {
@@ -1123,6 +1119,22 @@ export default function App() {
       }
       return null;
     };
+
+    if (freePlayMode) {
+      // Im „Selbst ziehen“-Modus immer live den besten Engine-Zug als türkisen Pfeil anzeigen!
+      if (
+        engineEval?.fen === fen &&
+        engineEval?.bestMove?.from &&
+        engineEval?.bestMove?.to
+      ) {
+        arrows.push({
+          startSquare: engineEval.bestMove.from,
+          endSquare: engineEval.bestMove.to,
+          color: '#06b6d4'
+        });
+      }
+      return arrows;
+    }
 
     if (mode === 'drills') {
       // Keine Lösungs-/Spoiler-Pfeile im Drills & Solitaire Reiter!
@@ -1191,7 +1203,8 @@ export default function App() {
     }
     return arrows;
   }, [
-    calcArrows,
+    freePlayMode,
+    fen,
     mode,
     showSparringHint,
     moveHistory.length,
@@ -1247,9 +1260,6 @@ export default function App() {
         };
       }
     }
-    if (calcStartSq) {
-      styles[calcStartSq] = { backgroundColor: 'rgba(234, 179, 8, 0.5)' };
-    }
     if (selectedSquare) {
       styles[selectedSquare] = { backgroundColor: 'rgba(250, 204, 21, 0.48)' };
     }
@@ -1265,7 +1275,7 @@ export default function App() {
           };
     });
     return styles;
-  }, [mode, pgnSubTab, isExploringAnalysis, gameReview, activeReviewPly, quizPhase, showPlanHint, currentQuiz, calcStartSq, selectedSquare, legalTargets]);
+  }, [mode, pgnSubTab, isExploringAnalysis, gameReview, activeReviewPly, quizPhase, showPlanHint, currentQuiz, selectedSquare, legalTargets]);
 
   const whiteBarPercent = useMemo(() => {
     const val = Number(engineEval?.numericEval || 0);
@@ -1284,9 +1294,9 @@ export default function App() {
   }, [solPoints, solMaxPoints]);
 
   return (
-    <div className="min-h-screen bg-[#0c0a08] text-stone-100 flex flex-col">
+    <div className="min-h-screen salon-bg text-stone-100 flex flex-col">
       {/* HEADER (Holz-Salon-Optik) */}
-      <header className="border-b border-stone-800/90 bg-stone-950/90 backdrop-blur px-4 py-3">
+      <header className="sticky top-0 z-30 border-b border-amber-900/25 bg-[#110e0b]/90 backdrop-blur-md px-4 py-3 shadow-[0_4px_24px_rgba(0,0,0,0.4)]">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-400">
@@ -1380,7 +1390,7 @@ export default function App() {
         {/* LINKE SPALTE: HOLZ-SCHACHBRETT & ENGINE */}
         <div className="lg:col-span-6 flex flex-col gap-3">
           {/* Status- & Bewertungsleiste */}
-          <div className="bg-stone-900/90 border border-stone-800 rounded-xl p-2.5 space-y-2">
+          <div className="salon-card rounded-2xl p-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
                 <span className="px-2 py-0.5 rounded bg-stone-800 font-mono text-amber-300 font-bold">
@@ -1398,26 +1408,37 @@ export default function App() {
                 )}
                 <button
                   onClick={() => {
-                    setCalcMode((c) => !c);
-                    setCalcStartSq(null);
+                    setFreePlayMode((f) => {
+                      const next = !f;
+                      setFeedback(
+                        next
+                          ? {
+                              type: 'info',
+                              text: 'Selbst ziehen aktiv: Ziehe frei für Weiß & Schwarz – der türkise Pfeil zeigt immer den besten Engine-Zug.'
+                            }
+                          : null
+                      );
+                      return next;
+                    });
                   }}
-                  className={`px-2.5 py-1 rounded-md font-semibold flex items-center gap-1 transition ${
-                    calcMode
-                      ? 'bg-yellow-500 text-stone-950 shadow'
-                      : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
+                  className={`px-3 py-1 rounded-lg font-bold flex items-center gap-1.5 transition border ${
+                    freePlayMode
+                      ? 'bg-cyan-500 text-stone-950 border-cyan-300 shadow-[0_0_16px_rgba(6,182,212,0.35)]'
+                      : 'bg-stone-800/90 text-stone-200 border-stone-700 hover:bg-stone-700 hover:border-cyan-500/40'
                   }`}
                 >
                   <Eye className="w-3.5 h-3.5" />
-                  {calcMode ? 'Rechnen: AN (Pfeile)' : 'Rechnen ohne Ziehen'}
+                  {freePlayMode ? 'Selbst ziehen: AN' : 'Selbst ziehen'}
                 </button>
               </div>
             </div>
-            <div className="w-full h-2 rounded-full bg-stone-800 overflow-hidden flex">
+            <div className="w-full h-2.5 rounded-full bg-stone-800/90 overflow-hidden flex relative border border-stone-700/60">
               <div
-                className="bg-[#f3ead8] transition-all duration-300"
+                className="bg-gradient-to-r from-[#f6efe2] to-[#e7d6b8] transition-all duration-300"
                 style={{ width: `${whiteBarPercent}%` }}
               />
-              <div className="flex-1 bg-stone-700" />
+              <div className="flex-1 bg-stone-800" />
+              <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-amber-500/70 -translate-x-1/2" />
             </div>
           </div>
 
@@ -1444,10 +1465,11 @@ export default function App() {
             </div>
           )}
 
-          {/* Holzfarbenes Schachbrett mit Rahmen */}
+          {/* Edles Holz-Salon Schachbrett */}
           <div
-            className={`w-full max-w-[540px] mx-auto rounded-2xl overflow-hidden border-4 ${themeObj.frame}`}
+            className={`w-full max-w-[552px] mx-auto wood-board-outer ${themeObj.frameClass}`}
           >
+            <div className="wood-board-inner">
             <Chessboard
               options={{
                 position: fen,
@@ -1461,6 +1483,7 @@ export default function App() {
                 animationDurationInMs: 180
               }}
             />
+            </div>
           </div>
 
           {/* Zugliste */}
@@ -1514,12 +1537,13 @@ export default function App() {
               Neu starten
             </button>
 
-            {calcArrows.length > 0 && (
+            {freePlayMode && fenHistory.length > 1 && (
               <button
-                onClick={() => setCalcArrows([])}
-                className="px-3 py-2 rounded-xl bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 text-xs font-medium"
+                onClick={handleUndoFreeBoard}
+                className="px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 text-xs font-bold flex items-center gap-1.5"
               >
-                Rechen-Pfeile löschen
+                <Undo2 className="w-4 h-4" />
+                Zug zurück
               </button>
             )}
 
@@ -1612,7 +1636,7 @@ export default function App() {
               MODUS 1: SPARRING (Endspiele + Mittelspiel-Verwertung + Stärke)
               ========================================================= */}
           {mode === 'sparring' && (
-            <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 space-y-4">
+            <div className="salon-card rounded-2xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-emerald-400 flex items-center gap-2">
@@ -1767,7 +1791,7 @@ export default function App() {
               MODUS 2: PLAN-QUIZ + WOODPECKER-ZYKLUS (Feature 2)
               ========================================================= */}
           {mode === 'quiz' && (
-            <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 space-y-4">
+            <div className="salon-card rounded-2xl p-5 space-y-4">
               {/* Woodpecker Zyklus-Leiste */}
               <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/35 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2">
@@ -1963,7 +1987,7 @@ export default function App() {
               MODUS 3: SCHNELL-DRILLS (Blunder Preventer + Solitaire Chess)
               ========================================================= */}
           {mode === 'drills' && (
-            <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 space-y-4">
+            <div className="salon-card rounded-2xl p-5 space-y-4">
               <div className="flex gap-2 border-b border-stone-800 pb-3">
                 <button
                   onClick={() => setDrillSubMode('blunder')}
@@ -2160,7 +2184,7 @@ export default function App() {
               MODUS 4: LEHRBUCH (8 Kapitel)
               ========================================================= */}
           {mode === 'book' && (
-            <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 space-y-4">
+            <div className="salon-card rounded-2xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 pb-3">
                 <h2 className="text-base font-bold text-indigo-300 flex items-center gap-2">
                   <BookOpen className="w-5 h-5" />
@@ -2285,7 +2309,7 @@ export default function App() {
               MODUS 5: EIGENE PARTIEN (FEHLER-SCANNER) & PGN-STUDIEN
               ========================================================= */}
           {mode === 'pgn' && (
-            <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 space-y-4">
+            <div className="salon-card rounded-2xl p-5 space-y-4">
               <div className="grid grid-cols-3 gap-1.5 border-b border-stone-800 pb-3">
                 <button
                   onClick={() => setPgnSubTab('blunders')}
