@@ -24,7 +24,11 @@ import {
   Timer,
   Eye,
   Palette,
-  Search
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight
 } from 'lucide-react';
 import { SPARRING_ENDGAMES } from './data/sparringEndgames';
 import { STRATEGY_QUIZZES } from './data/strategyQuizzes';
@@ -35,7 +39,7 @@ import {
 } from './data/drillsAndSolitaire';
 import { StockfishManager } from './engine/offlineEngine';
 import { parsePgnStudyToLessons } from './utils/pgnImporter';
-import { scanPgnForBlunders } from './utils/gameBlunderScanner';
+import { analyzeOwnGame, MOVE_CLASS_META } from './utils/gameBlunderScanner';
 
 const LS_SPARRING_DONE = 'schach_v3_sparring_done';
 const LS_QUIZ_SRS = 'schach_v3_quiz_srs';
@@ -43,6 +47,7 @@ const LS_WOODPECKER = 'schach_v3_woodpecker';
 const LS_BOOK_READ = 'schach_v3_book_read';
 const LS_CUSTOM_PGN = 'schach_v3_custom_pgn';
 const LS_BLUNDER_PUZZLES = 'schach_v3_blunder_puzzles';
+const LS_GAME_REVIEW = 'schach_v3_game_review';
 const LS_THEME = 'schach_v3_board_theme';
 
 const BOARD_THEMES = {
@@ -123,6 +128,7 @@ export default function App() {
   const [showSparringHint, setShowSparringHint] = useState(false);
   const [userMovesCount, setUserMovesCount] = useState(0);
   const preMoveEvalRef = useRef(null);
+  const lastStockfishFenRef = useRef(null);
   const waitingBlunderCheckRef = useRef(false);
   const engineMoveTimerRef = useRef(null);
 
@@ -133,6 +139,7 @@ export default function App() {
   const [chosenOptionId, setChosenOptionId] = useState(null);
   const [quizHadMistake, setQuizHadMistake] = useState(false);
   const [showQuizHint, setShowQuizHint] = useState(false);
+  const [showPlanHint, setShowPlanHint] = useState(false);
   const [quizStreak, setQuizStreak] = useState(0);
   const [quizSrs, setQuizSrs] = useState(() => {
     try {
@@ -205,6 +212,16 @@ export default function App() {
   const [scanPgnInput, setScanPgnInput] = useState('');
   const [scanSide, setScanSide] = useState('white');
   const [scanError, setScanError] = useState('');
+  const [gameReview, setGameReview] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(LS_GAME_REVIEW) || 'null');
+    } catch {
+      return null;
+    }
+  });
+  const [activeReviewPly, setActiveReviewPly] = useState(null);
+  const [showOwnGameArrow, setShowOwnGameArrow] = useState(false);
+  const [isExploringAnalysis, setIsExploringAnalysis] = useState(false);
 
   const [customPgnLessons, setCustomPgnLessons] = useState(() => {
     try {
@@ -261,6 +278,14 @@ export default function App() {
       localStorage.setItem(LS_BLUNDER_PUZZLES, JSON.stringify(blunderPuzzles));
     } catch {}
   }, [blunderPuzzles]);
+
+  useEffect(() => {
+    try {
+      if (gameReview) {
+        localStorage.setItem(LS_GAME_REVIEW, JSON.stringify(gameReview));
+      }
+    } catch {}
+  }, [gameReview]);
 
   // Woodpecker Timer
   useEffect(() => {
@@ -408,6 +433,7 @@ export default function App() {
       setChosenOptionId(null);
       setQuizHadMistake(false);
       setShowQuizHint(false);
+      setShowPlanHint(false);
     }
   }, [mode, currentQuiz]);
 
@@ -437,6 +463,11 @@ export default function App() {
     if (mode === 'pgn') {
       if (pgnSubTab === 'blunders' && currentBlunderPuzzle) {
         loadBoardPosition(currentBlunderPuzzle.fen, currentBlunderPuzzle.side);
+      } else if (pgnSubTab === 'analysis' && gameReview?.timeline?.length) {
+        const idx = activeReviewPly ?? 0;
+        const pt = gameReview.timeline[idx] || gameReview.timeline[0];
+        setIsExploringAnalysis(false);
+        loadBoardPosition(pt.fen, scanSide === 'black' ? 'black' : 'white');
       } else if (pgnSubTab === 'studies' && currentPgnLesson) {
         loadBoardPosition(currentPgnLesson.fen, currentPgnLesson.side || 'white');
         setPgnStep(0);
@@ -449,7 +480,11 @@ export default function App() {
     if (!stockfishRef.current) return;
     stockfishRef.current.analyze(fen, (res) => {
       if (!res) return;
-      setEngineEval(res);
+      setEngineEval({ ...res, fen });
+
+      if (res.source && res.source.includes('Stockfish')) {
+        lastStockfishFenRef.current = fen;
+      }
 
       if (
         mode === 'sparring' &&
@@ -642,6 +677,7 @@ export default function App() {
     setChosenOptionId(opt.id);
     if (opt.correct) {
       setQuizPhase('move');
+      setShowPlanHint(false);
       setFeedback({ type: 'success', text: opt.feedback });
     } else {
       setQuizHadMistake(true);
@@ -694,17 +730,57 @@ export default function App() {
     setFeedback(null);
   };
 
+  const jumpToReviewPly = (plyIdx) => {
+    if (!gameReview?.timeline?.length) return;
+    const safeIdx = Math.max(0, Math.min(gameReview.timeline.length - 1, plyIdx));
+    const pt = gameReview.timeline[safeIdx];
+    setActiveReviewPly(safeIdx);
+    setIsExploringAnalysis(false);
+    loadBoardPosition(pt.fen, scanSide === 'black' ? 'black' : 'white');
+    if (safeIdx > 0) {
+      const meta = MOVE_CLASS_META[pt.classification] || MOVE_CLASS_META.good;
+      setFeedback({
+        type:
+          pt.classification === 'blunder' || pt.classification === 'mistake'
+            ? 'error'
+            : pt.classification === 'brilliant' || pt.classification === 'great'
+            ? 'success'
+            : 'info',
+        text: `Zug ${pt.moveNum} (${pt.san}) • ${meta.symbol} ${meta.label} • Eval ${pt.evalWhite >= 0 ? '+' : ''}${pt.evalWhite}`
+      });
+    }
+  };
+
+  const handleUndoFreeBoard = () => {
+    if (fenHistory.length <= 1) return;
+    const nextHist = fenHistory.slice(0, -1);
+    const prevFen = nextHist[nextHist.length - 1];
+    const g = new Chess(prevFen);
+    setGame(g);
+    setFen(prevFen);
+    setFenHistory(nextHist);
+    setMoveHistory((prev) => prev.slice(0, -1));
+    setSelectedSquare(null);
+    setLegalTargets([]);
+  };
+
   // --- EIGENE PARTIE SCANNEN (Feature 1) ---
   const handleScanOwnGame = () => {
     setScanError('');
     try {
-      const found = scanPgnForBlunders(scanPgnInput, scanSide, 5);
-      setBlunderPuzzles((prev) => [...found, ...prev]);
-      setSelectedBlunderId(found[0].id);
+      const report = analyzeOwnGame(scanPgnInput, scanSide, 5);
+      setGameReview(report);
+      setActiveReviewPly(0);
+      setIsExploringAnalysis(false);
+      setShowOwnGameArrow(false);
+      if (report.blunders.length > 0) {
+        setBlunderPuzzles((prev) => [...report.blunders, ...prev]);
+        setSelectedBlunderId(report.blunders[0].id);
+      }
       setScanPgnInput('');
       setFeedback({
         type: 'success',
-        text: `${found.length} Patzer aus deiner Partie gefunden! Trainiere sie jetzt direkt auf dem Brett.`
+        text: `Partie ausgewertet! Genauigkeit Weiß ${report.whiteAccuracy}% • Schwarz ${report.blackAccuracy}% • ${report.blunders.length} Patzer-Aufgaben erstellt.`
       });
     } catch (err) {
       setScanError(err.message || 'Fehler beim Scannen der Partie.');
@@ -747,8 +823,20 @@ export default function App() {
       if (game.turn() !== userTurnChar || isEngineThinking) return false;
 
       const userSign = currentSparring.side === 'white' ? 1 : -1;
-      preMoveEvalRef.current = (engineEval?.numericEval || 0) * userSign;
-      waitingBlunderCheckRef.current = true;
+      const isEngineReadyForThisFen =
+        engineEval?.source?.includes('Stockfish') &&
+        lastStockfishFenRef.current === fen;
+      const playedEngineBest =
+        (engineEval?.bestMove?.san && mv.san === engineEval.bestMove.san) ||
+        (moveHistory.length === 0 && mv.san === currentSparring.hintMove);
+
+      if (isEngineReadyForThisFen && !playedEngineBest) {
+        preMoveEvalRef.current = (engineEval?.numericEval || 0) * userSign;
+        waitingBlunderCheckRef.current = true;
+      } else {
+        preMoveEvalRef.current = null;
+        waitingBlunderCheckRef.current = false;
+      }
       setBlunderAlert(null);
 
       setGame(temp);
@@ -756,6 +844,7 @@ export default function App() {
       setFenHistory((prev) => [...prev, temp.fen()]);
       setMoveHistory((prev) => [...prev, mv.san]);
       setUserMovesCount((c) => c + 1);
+      setShowSparringHint(false);
       setSelectedSquare(null);
       setLegalTargets([]);
       setCalcArrows([]);
@@ -892,27 +981,52 @@ export default function App() {
       }
     }
 
-    // 4. EIGENE PARTIE PATZER-AUFGABE (Feature 1)
+    // 4. EIGENE PARTIE PATZER-AUFGABE (Freies Ausprobieren mehrerer Züge mit Engine!)
     if (mode === 'pgn' && pgnSubTab === 'blunders' && currentBlunderPuzzle) {
-      if (mv.san === currentBlunderPuzzle.blunderMove) {
+      if (moveHistory.length === 0 && mv.san === currentBlunderPuzzle.blunderMove) {
         setFeedback({
           type: 'error',
-          text: `Das war genau dein Patzer (${mv.san}?) aus der Partie! Finde den besseren Zug (z.B. ${currentBlunderPuzzle.bestMove}).`
+          text: `Das war genau dein Patzer (${mv.san}?) aus der Partie! Probiere stattdessen bessere Züge aus (z.B. ${currentBlunderPuzzle.bestMove}).`
         });
         return false;
       }
       setGame(temp);
       setFen(temp.fen());
+      setFenHistory((prev) => [...prev, temp.fen()]);
+      setMoveHistory((prev) => [...prev, mv.san]);
+      setSelectedSquare(null);
+      setLegalTargets([]);
+      playMoveSound(Boolean(mv.captured));
+      if (moveHistory.length === 0) {
+        setFeedback({
+          type: 'success',
+          text:
+            mv.san === currentBlunderPuzzle.bestMove
+              ? `Volltreffer (${mv.san})! Du kannst jetzt frei weiterziehen und die Variante mit Stockfish prüfen.`
+              : `Ausprobiert (${mv.san}) – du kannst jetzt frei weiterziehen und die Eval-Bar beobachten!`
+        });
+      } else {
+        setFeedback({
+          type: 'info',
+          text: `Freie Varianten-Analyse (${mv.san}) – Stockfish bewertet live mit.`
+        });
+      }
+      return true;
+    }
+
+    // 4B. EIGENE PARTIE ANALYSEBRETT (Freies Ausprobieren ab jedem Partiezug!)
+    if (mode === 'pgn' && pgnSubTab === 'analysis') {
+      setIsExploringAnalysis(true);
+      setGame(temp);
+      setFen(temp.fen());
+      setFenHistory((prev) => [...prev, temp.fen()]);
       setMoveHistory((prev) => [...prev, mv.san]);
       setSelectedSquare(null);
       setLegalTargets([]);
       playMoveSound(Boolean(mv.captured));
       setFeedback({
-        type: 'success',
-        text:
-          mv.san === currentBlunderPuzzle.bestMove
-            ? `Volltreffer! ${mv.san} vermeidet deinen Patzer ${currentBlunderPuzzle.blunderMove}? komplett!`
-            : `Guter Versuch (${mv.san}) – die Engine-Alternative war ${currentBlunderPuzzle.bestMove}. Prüfe die Eval-Bar!`
+        type: 'info',
+        text: `Freie Analyse-Variante (${mv.san}). Klicke auf „Zurück zur Partie“ oder einen Zug in der Liste.`
       });
       return true;
     }
@@ -1038,17 +1152,44 @@ export default function App() {
       return null;
     };
 
-    if (mode === 'sparring' && showSparringHint && moveHistory.length === 0) {
-      const a = sanToArrow(currentSparring.hintMove, '#22c55e');
-      if (a) arrows.push(a);
+    if (mode === 'drills') {
+      // Keine Lösungs-/Spoiler-Pfeile im Drills & Solitaire Reiter!
+      return arrows;
+    }
+
+    if (mode === 'sparring' && showSparringHint) {
+      if (
+        engineEval?.fen === fen &&
+        engineEval?.bestMove?.from &&
+        engineEval?.bestMove?.to
+      ) {
+        arrows.push({
+          startSquare: engineEval.bestMove.from,
+          endSquare: engineEval.bestMove.to,
+          color: '#06b6d4'
+        });
+      } else if (moveHistory.length === 0 && currentSparring.hintMove) {
+        const a = sanToArrow(currentSparring.hintMove, '#06b6d4');
+        if (a) arrows.push(a);
+      }
     } else if (mode === 'quiz' && showQuizHint && quizPhase === 'move') {
       const a = sanToArrow(currentQuiz.bestMove, '#22c55e');
       if (a) arrows.push(a);
-    } else if (mode === 'drills' && drillSubMode === 'blunder' && currentBp) {
-      const a1 = sanToArrow(currentBp.optionA.move, '#3b82f6');
-      const a2 = sanToArrow(currentBp.optionB.move, '#f97316');
-      if (a1) arrows.push(a1);
-      if (a2) arrows.push(a2);
+    } else if (mode === 'pgn' && showOwnGameArrow) {
+      if (engineEval?.bestMove?.from && engineEval?.bestMove?.to) {
+        arrows.push({
+          startSquare: engineEval.bestMove.from,
+          endSquare: engineEval.bestMove.to,
+          color: '#06b6d4'
+        });
+      } else if (
+        pgnSubTab === 'blunders' &&
+        moveHistory.length === 0 &&
+        currentBlunderPuzzle?.bestMove
+      ) {
+        const a = sanToArrow(currentBlunderPuzzle.bestMove, '#06b6d4');
+        if (a) arrows.push(a);
+      }
     } else if (
       mode === 'book' &&
       activeBookDiagram &&
@@ -1071,11 +1212,50 @@ export default function App() {
     currentBp,
     activeBookDiagram,
     bookMoveIdx,
-    game
+    game,
+    engineEval,
+    showOwnGameArrow,
+    pgnSubTab,
+    currentBlunderPuzzle
   ]);
 
   const customSquareStyles = useMemo(() => {
     const styles = {};
+    // Plan-Quiz & Woodpecker Tipp: Alle 3 Optionen farbig auf dem Brett markieren!
+    if (mode === 'quiz' && quizPhase === 'plan' && showPlanHint && currentQuiz) {
+      const optColors = {
+        a: 'rgba(59, 130, 246, 0.58)',  // Blau
+        b: 'rgba(249, 115, 22, 0.58)',  // Orange
+        c: 'rgba(168, 85, 247, 0.58)'   // Lila
+      };
+      currentQuiz.options.forEach((opt) => {
+        const col = optColors[opt.id] || 'rgba(59, 130, 246, 0.5)';
+        (opt.squares || []).forEach((sq) => {
+          styles[sq] = {
+            backgroundColor: col,
+            boxShadow: 'inset 0 0 0 2px rgba(255,255,255,0.45)'
+          };
+        });
+      });
+    }
+    // Eigene Partien Analysebrett: Zugfelder in Chess.com-Klassifizierungsfarbe markieren!
+    if (
+      mode === 'pgn' &&
+      pgnSubTab === 'analysis' &&
+      !isExploringAnalysis &&
+      gameReview?.timeline &&
+      activeReviewPly > 0
+    ) {
+      const pt = gameReview.timeline[activeReviewPly];
+      if (pt?.from && pt?.to) {
+        const meta = MOVE_CLASS_META[pt.classification] || MOVE_CLASS_META.good;
+        styles[pt.from] = { backgroundColor: meta.bg };
+        styles[pt.to] = {
+          backgroundColor: meta.bg,
+          boxShadow: `inset 0 0 0 3px ${meta.color}`
+        };
+      }
+    }
     if (calcStartSq) {
       styles[calcStartSq] = { backgroundColor: 'rgba(234, 179, 8, 0.5)' };
     }
@@ -1094,7 +1274,7 @@ export default function App() {
           };
     });
     return styles;
-  }, [calcStartSq, selectedSquare, legalTargets]);
+  }, [mode, pgnSubTab, isExploringAnalysis, gameReview, activeReviewPly, quizPhase, showPlanHint, currentQuiz, calcStartSq, selectedSquare, legalTargets]);
 
   const whiteBarPercent = useMemo(() => {
     const val = Number(engineEval?.numericEval || 0);
@@ -1321,6 +1501,7 @@ export default function App() {
                   setQuizPhase('plan');
                   setChosenOptionId(null);
                   setShowQuizHint(false);
+      setShowPlanHint(false);
                 } else if (mode === 'drills' && drillSubMode === 'solitaire') {
                   loadBoardPosition(currentSolitaire.startFen, currentSolitaire.side);
                   setSolStep(0);
@@ -1361,6 +1542,33 @@ export default function App() {
               </button>
             )}
 
+            {mode === 'pgn' &&
+              (pgnSubTab === 'blunders' || pgnSubTab === 'analysis') &&
+              fenHistory.length > 1 && (
+                <button
+                  onClick={handleUndoFreeBoard}
+                  className="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-medium flex items-center gap-1.5"
+                >
+                  <Undo2 className="w-4 h-4" />
+                  Zug zurück
+                </button>
+              )}
+
+            {mode === 'pgn' &&
+              (pgnSubTab === 'blunders' || pgnSubTab === 'analysis') && (
+                <button
+                  onClick={() => setShowOwnGameArrow((s) => !s)}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
+                    showOwnGameArrow
+                      ? 'bg-cyan-500 text-stone-950 border-cyan-400 shadow'
+                      : 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border-cyan-500/40'
+                  }`}
+                >
+                  <HelpCircle className="w-4 h-4" />
+                  {showOwnGameArrow ? 'Tipp-Pfeil: AN' : 'Tipp (Engine-Pfeil)'}
+                </button>
+              )}
+
             <button
               onClick={() =>
                 setBoardOrientation((o) => (o === 'white' ? 'black' : 'white'))
@@ -1371,13 +1579,17 @@ export default function App() {
               Drehen
             </button>
 
-            {mode === 'sparring' && !showSparringHint && moveHistory.length === 0 && (
+            {mode === 'sparring' && (
               <button
-                onClick={() => setShowSparringHint(true)}
-                className="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-medium flex items-center gap-1.5"
+                onClick={() => setShowSparringHint((s) => !s)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
+                  showSparringHint
+                    ? 'bg-cyan-500 text-stone-950 border-cyan-400 shadow'
+                    : 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border-cyan-500/40'
+                }`}
               >
                 <HelpCircle className="w-4 h-4" />
-                1. Zug als Tipp
+                {showSparringHint ? 'Engine-Tipp: AN' : 'Tipp (Bester Engine-Zug)'}
               </button>
             )}
           </div>
@@ -1511,6 +1723,26 @@ export default function App() {
                     Züge: <strong>{userMovesCount}</strong>
                   </span>
                 </div>
+                {showSparringHint && (
+                  <div className="p-3 rounded-xl bg-cyan-950/50 border border-cyan-500/50 text-cyan-100 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-cyan-300">
+                        Bester Engine-Zug (türkiser Pfeil):
+                      </div>
+                      <div className="text-[11px] text-cyan-200/80">
+                        {engineEval?.source || 'Stockfish'} • Eval: {engineEval?.evalText || '+0.0'}
+                      </div>
+                    </div>
+                    <span className="px-3 py-1 rounded-lg bg-cyan-500 text-stone-950 font-mono font-extrabold text-sm">
+                      {engineEval?.fen === fen && engineEval?.bestMove?.san
+                        ? engineEval.bestMove.san
+                        : moveHistory.length === 0
+                        ? currentSparring.hintMove
+                        : '…'}
+                    </span>
+                  </div>
+                )}
+
                 <div className="p-3 rounded-xl bg-indigo-950/35 border border-indigo-500/35 text-stone-200">
                   <div className="font-bold text-indigo-300 mb-1 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" />
@@ -1616,7 +1848,7 @@ export default function App() {
               </div>
 
               <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3 text-xs">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">
                     {quizPhase === 'plan'
                       ? 'Schritt 1/2: Plan wählen'
@@ -1624,12 +1856,26 @@ export default function App() {
                       ? 'Schritt 2/2: Schlüsselzug spielen!'
                       : 'Gemeistert!'}
                   </span>
-                  <span className="text-stone-400">
-                    Du spielst:{' '}
-                    <strong>
-                      {currentQuiz.side === 'white' ? 'Weiß' : 'Schwarz'}
-                    </strong>
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {quizPhase === 'plan' && (
+                      <button
+                        onClick={() => setShowPlanHint((s) => !s)}
+                        className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1 transition ${
+                          showPlanHint
+                            ? 'bg-amber-500 text-stone-950'
+                            : 'bg-stone-800 hover:bg-stone-700 text-amber-300 border border-amber-500/30'
+                        }`}
+                      >
+                        <HelpCircle className="w-3.5 h-3.5" />
+                        {showPlanHint ? 'Brett-Tipp: AN' : 'Tipp (Felder markieren)'}
+                      </button>
+                    )}
+                    <span className="text-stone-400">
+                      <strong>
+                        {currentQuiz.side === 'white' ? 'Weiß' : 'Schwarz'}
+                      </strong>
+                    </span>
+                  </div>
                 </div>
                 <p className="text-sm font-bold text-white">
                   {currentQuiz.question}
@@ -1651,7 +1897,20 @@ export default function App() {
                         disabled={quizPhase !== 'plan'}
                         className={`w-full text-left p-3 rounded-xl border transition ${cls}`}
                       >
-                        <strong className="uppercase mr-1.5">{opt.id})</strong>
+                        <span className="inline-flex items-center gap-1.5 mr-1.5">
+                          {showPlanHint && quizPhase === 'plan' && (
+                            <span
+                              className={`inline-block w-2.5 h-2.5 rounded-full ${
+                                opt.id === 'a'
+                                  ? 'bg-blue-500'
+                                  : opt.id === 'b'
+                                  ? 'bg-orange-500'
+                                  : 'bg-purple-500'
+                              }`}
+                            />
+                          )}
+                          <strong className="uppercase">{opt.id})</strong>
+                        </span>
                         {opt.text}
                       </button>
                     );
@@ -1736,11 +1995,10 @@ export default function App() {
                       {currentBp.title}
                     </h3>
                     <p className="text-stone-300">
-                      Auf dem Brett sind zwei Züge markiert (
-                      <strong className="text-blue-400">Blau = A</strong> und{' '}
-                      <strong className="text-orange-400">Orange = B</strong>).
-                      Einer ist stark, der andere ein schwerer Patzer! Welcher
-                      Zug ist sicher?
+                      Vergleiche die beiden Züge <strong>Option A</strong> und{' '}
+                      <strong>Option B</strong> im Kopf (Pfeile sind hier bewusst
+                      deaktiviert). Einer ist stark, der andere ein schwerer
+                      Patzer! Welcher Zug ist sicher?
                     </p>
 
                     <div className="grid grid-cols-2 gap-3 pt-1">
@@ -2019,23 +2277,33 @@ export default function App() {
               ========================================================= */}
           {mode === 'pgn' && (
             <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 space-y-4">
-              <div className="flex gap-2 border-b border-stone-800 pb-3">
+              <div className="grid grid-cols-3 gap-1.5 border-b border-stone-800 pb-3">
                 <button
                   onClick={() => setPgnSubTab('blunders')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                  className={`py-2 px-2 rounded-xl text-xs font-bold transition ${
                     pgnSubTab === 'blunders'
-                      ? 'bg-cyan-600 text-white'
-                      : 'bg-stone-800 text-stone-300'
+                      ? 'bg-cyan-600 text-white shadow'
+                      : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
                   }`}
                 >
-                  🔍 Eigene Partien → Fehler-Trainer ({blunderPuzzles.length})
+                  🔍 Fehler-Trainer ({blunderPuzzles.length})
+                </button>
+                <button
+                  onClick={() => setPgnSubTab('analysis')}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold transition ${
+                    pgnSubTab === 'analysis'
+                      ? 'bg-emerald-600 text-white shadow'
+                      : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
+                  }`}
+                >
+                  📊 Analysebrett
                 </button>
                 <button
                   onClick={() => setPgnSubTab('studies')}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
+                  className={`py-2 px-2 rounded-xl text-xs font-bold transition ${
                     pgnSubTab === 'studies'
-                      ? 'bg-amber-500 text-stone-950'
-                      : 'bg-stone-800 text-stone-300'
+                      ? 'bg-amber-500 text-stone-950 shadow'
+                      : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
                   }`}
                 >
                   📚 PGN-Studien ({customPgnLessons.length})
@@ -2092,6 +2360,189 @@ export default function App() {
                     </button>
                   </div>
 
+                  {/* CHESS.COM-STYLE GAME REVIEW (Accuracy + Eval-Graph + Klassifizierung) */}
+                  {gameReview && (
+                    <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3.5">
+                      {/* Header + Accuracy % */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-bold text-white text-sm">
+                          {gameReview.whiteName} vs. {gameReview.blackName}{' '}
+                          <span className="text-stone-400 font-normal text-xs">
+                            ({gameReview.result})
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-cyan-300 font-semibold">
+                          Chess.com-Style Game Review
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="p-2.5 rounded-xl bg-stone-900 border border-stone-700 flex items-center justify-between">
+                          <span className="text-stone-300 font-semibold">
+                            ⬜ {gameReview.whiteName}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-lg bg-stone-100 text-stone-950 font-extrabold text-sm">
+                            {gameReview.whiteAccuracy}%
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-stone-900 border border-stone-700 flex items-center justify-between">
+                          <span className="text-stone-300 font-semibold">
+                            ⬛ {gameReview.blackName}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-lg bg-stone-700 text-white font-extrabold text-sm">
+                            {gameReview.blackAccuracy}%
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Interaktiver SVG Eval-Graph */}
+                      {gameReview.timeline?.length > 1 && (
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[10px] text-stone-400">
+                            <span>Bewertungsverlauf (klickbar pro Zug)</span>
+                            <span>
+                              {activeReviewPly !== null &&
+                              gameReview.timeline[activeReviewPly]
+                                ? `Zug ${gameReview.timeline[activeReviewPly].moveNum}: ${gameReview.timeline[activeReviewPly].san} (${gameReview.timeline[activeReviewPly].evalWhite >= 0 ? '+' : ''}${gameReview.timeline[activeReviewPly].evalWhite})`
+                                : 'Klicke auf einen Punkt im Graphen'}
+                            </span>
+                          </div>
+                          <div className="w-full h-28 bg-[#1e1b18] rounded-xl border border-stone-800 overflow-hidden relative">
+                            <svg
+                              viewBox="0 0 300 100"
+                              preserveAspectRatio="none"
+                              className="w-full h-full"
+                            >
+                              {/* 0.0 Mittellinie */}
+                              <line
+                                x1="0"
+                                y1="50"
+                                x2="300"
+                                y2="50"
+                                stroke="#57534e"
+                                strokeDasharray="3,3"
+                                strokeWidth="0.8"
+                              />
+                              {/* Weiß-Vorteil Fläche */}
+                              <polygon
+                                fill="rgba(245, 240, 230, 0.85)"
+                                points={
+                                  `0,100 ` +
+                                  gameReview.timeline
+                                    .map((pt, idx) => {
+                                      const x =
+                                        (idx /
+                                          Math.max(
+                                            1,
+                                            gameReview.timeline.length - 1
+                                          )) *
+                                        300;
+                                      const y =
+                                        50 - (pt.evalWhite / 8) * 46;
+                                      return `${x.toFixed(1)},${y.toFixed(1)}`;
+                                    })
+                                    .join(' ') +
+                                  ` 300,100`
+                                }
+                              />
+                              {/* Kurvenlinie */}
+                              <polyline
+                                fill="none"
+                                stroke="#f59e0b"
+                                strokeWidth="1.6"
+                                points={gameReview.timeline
+                                  .map((pt, idx) => {
+                                    const x =
+                                      (idx /
+                                        Math.max(
+                                          1,
+                                          gameReview.timeline.length - 1
+                                        )) *
+                                      300;
+                                    const y = 50 - (pt.evalWhite / 8) * 46;
+                                    return `${x.toFixed(1)},${y.toFixed(1)}`;
+                                  })
+                                  .join(' ')}
+                              />
+                              {/* Klickbare Punkte (Fehler/Patzer farbig!) */}
+                              {gameReview.timeline.map((pt, idx) => {
+                                const x =
+                                  (idx /
+                                    Math.max(
+                                      1,
+                                      gameReview.timeline.length - 1
+                                    )) *
+                                  300;
+                                const y = 50 - (pt.evalWhite / 8) * 46;
+                                const isBad =
+                                  pt.classification === 'blunder' ||
+                                  pt.classification === 'mistake';
+                                const isAct = activeReviewPly === idx;
+                                return (
+                                  <circle
+                                    key={idx}
+                                    cx={x}
+                                    cy={y}
+                                    r={isAct ? 4.2 : isBad ? 3.2 : 1.8}
+                                    fill={
+                                      pt.classification === 'blunder'
+                                        ? '#ef4444'
+                                        : pt.classification === 'mistake'
+                                        ? '#f97316'
+                                        : isAct
+                                        ? '#06b6d4'
+                                        : 'transparent'
+                                    }
+                                    className="cursor-pointer"
+                                    onClick={() => {
+                                      setActiveReviewPly(idx);
+                                      loadBoardPosition(
+                                        pt.fen,
+                                        scanSide === 'black' ? 'black' : 'white'
+                                      );
+                                      setFeedback({
+                                        type:
+                                          pt.classification === 'blunder'
+                                            ? 'error'
+                                            : 'info',
+                                        text: `Zug ${pt.moveNum} (${pt.san}): Eval ${pt.evalWhite >= 0 ? '+' : ''}${pt.evalWhite}`
+                                      });
+                                    }}
+                                  />
+                                );
+                              })}
+                            </svg>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Zug-Klassifizierungen wie bei Chess.com (inkl. Brillant !! & Großartig !) */}
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center text-[11px]">
+                        {[
+                          { key: 'brilliant', label: '!! Brillant', color: 'text-teal-300' },
+                          { key: 'great', label: '! Großartig', color: 'text-sky-300' },
+                          { key: 'best', label: '★ Stark', color: 'text-emerald-400' },
+                          { key: 'inaccuracy', label: '?! Fragwürdig', color: 'text-yellow-300' },
+                          { key: 'mistake', label: '? Fehler', color: 'text-orange-400' },
+                          { key: 'blunder', label: '?? Patzer', color: 'text-rose-400' }
+                        ].map((c) => (
+                          <div
+                            key={c.key}
+                            className="p-1.5 rounded-lg bg-stone-900 border border-stone-800"
+                          >
+                            <div className={`font-bold ${c.color}`}>
+                              {c.label}
+                            </div>
+                            <div className="text-stone-200 font-mono mt-0.5">
+                              {gameReview.counts?.w?.[c.key] || 0} /{' '}
+                              {gameReview.counts?.b?.[c.key] || 0}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {blunderPuzzles.length > 0 && (
                     <div className="space-y-2">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto">
@@ -2131,6 +2582,147 @@ export default function App() {
                         </div>
                       )}
                     </div>
+                  )}
+                </div>
+              ) : pgnSubTab === 'analysis' ? (
+                <div className="space-y-4 text-xs">
+                  {!gameReview ? (
+                    <div className="p-6 rounded-xl bg-stone-950 border border-stone-800 text-center space-y-2 text-stone-400">
+                      <p>Scanne zuerst unter „Fehler-Trainer“ eine eigene Partie (PGN), um sie hier komplett durchzuverfolgen.</p>
+                      <button
+                        onClick={() => setPgnSubTab('blunders')}
+                        className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold"
+                      >
+                        Zur Partie-Eingabe
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Aktueller Zug + Klassifizierungs-Badge */}
+                      <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="font-bold text-white">
+                            {gameReview.whiteName} vs. {gameReview.blackName}
+                          </div>
+                          {activeReviewPly > 0 &&
+                            gameReview.timeline[activeReviewPly] &&
+                            (() => {
+                              const pt = gameReview.timeline[activeReviewPly];
+                              const meta =
+                                MOVE_CLASS_META[pt.classification] ||
+                                MOVE_CLASS_META.good;
+                              return (
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-lg border font-extrabold ${meta.badgeClass}`}
+                                >
+                                  {meta.symbol} {meta.label} ({pt.san})
+                                </span>
+                              );
+                            })()}
+                        </div>
+
+                        {/* Navigationsleiste: Anfang, Zurück, Vor, Ende */}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => jumpToReviewPly(0)}
+                              className="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200"
+                              title="Anfang"
+                            >
+                              <ChevronsLeft className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() =>
+                                jumpToReviewPly((activeReviewPly || 0) - 1)
+                              }
+                              className="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200"
+                              title="Zurück"
+                            >
+                              <ChevronLeft className="w-4 h-4" />
+                            </button>
+                            <span className="px-2 font-mono text-stone-300">
+                              Zug {activeReviewPly || 0} /{' '}
+                              {gameReview.timeline.length - 1}
+                            </span>
+                            <button
+                              onClick={() =>
+                                jumpToReviewPly((activeReviewPly || 0) + 1)
+                              }
+                              className="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white"
+                              title="Nächster Zug"
+                            >
+                              <ChevronRight className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() =>
+                                jumpToReviewPly(gameReview.timeline.length - 1)
+                              }
+                              className="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200"
+                              title="Ende"
+                            >
+                              <ChevronsRight className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {isExploringAnalysis && (
+                            <button
+                              onClick={() =>
+                                jumpToReviewPly(activeReviewPly || 0)
+                              }
+                              className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold"
+                            >
+                              Zurück zur Partie
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Anklickbare Zugliste mit Chess.com-Symbolen */}
+                      <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 max-h-72 overflow-y-auto">
+                        <div className="flex flex-wrap gap-1.5">
+                          {gameReview.timeline.slice(1).map((pt) => {
+                            const meta =
+                              MOVE_CLASS_META[pt.classification] ||
+                              MOVE_CLASS_META.good;
+                            const isAct =
+                              activeReviewPly === pt.ply &&
+                              !isExploringAnalysis;
+                            const showSym = [
+                              'brilliant',
+                              'great',
+                              'inaccuracy',
+                              'mistake',
+                              'blunder'
+                            ].includes(pt.classification);
+                            return (
+                              <button
+                                key={pt.ply}
+                                onClick={() => jumpToReviewPly(pt.ply)}
+                                className={`px-2 py-1 rounded-lg font-mono text-xs border transition flex items-center gap-1 ${
+                                  isAct
+                                    ? 'bg-emerald-600 border-emerald-400 text-white font-bold shadow'
+                                    : showSym
+                                    ? `${meta.badgeClass}`
+                                    : 'bg-stone-900 border-stone-800 text-stone-300 hover:border-stone-600'
+                                }`}
+                              >
+                                {pt.color === 'w' && (
+                                  <span className="opacity-60">
+                                    {pt.moveNum}.
+                                  </span>
+                                )}
+                                <span>{pt.san}</span>
+                                {showSym && (
+                                  <span className="font-extrabold">
+                                    {meta.symbol}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </>
                   )}
                 </div>
               ) : (

@@ -20,6 +20,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['a1', 'b2', 'c6'],
         text: 'Minderheitsangriff am Damenflügel (Tb1, b4-b5), um auf c6 eine dauerhafte Schwäche zu erzeugen.',
         correct: true,
         feedback:
@@ -27,6 +28,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['f3', 'e5'],
         text: 'Sofort mit Se5 das Zentrum besetzen und Figuren abtauschen.',
         correct: false,
         feedback:
@@ -34,6 +36,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['h2', 'g2'],
         text: 'Mit h3 und g4 sofort einen Bauernsturm am Königsflügel starten.',
         correct: false,
         feedback:
@@ -57,6 +60,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['d4', 'd5'],
         text: 'Sofort d5! ziehen, um den Isolani loszuwerden.',
         correct: false,
         feedback:
@@ -64,6 +68,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['c1', 'g5', 'f6'],
         text: 'Figurentausch vermeiden, den Blockierer f6 fesseln (Lg5!) und alle Figuren für Angriff aktivieren.',
         correct: true,
         feedback:
@@ -71,6 +76,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['d1', 'd8', 'd4'],
         text: 'Möglichst schnell Damen und Türme tauschen, um ein ruhiges Endspiel zu erreichen.',
         correct: false,
         feedback:
@@ -94,6 +100,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['d4', 'c5'],
         text: 'Mit dxc5! den eigenen Isolani auflösen und Schwarz auf einem rückständigen c5-Bauern sitzen lassen.',
         correct: true,
         feedback:
@@ -101,6 +108,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['d4', 'd5'],
         text: 'Mit d5? sofort im Zentrum durchbrechen.',
         correct: false,
         feedback:
@@ -108,6 +116,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['d4', 'e3'],
         text: 'Passiv auf d4 decken und abwarten.',
         correct: false,
         feedback:
@@ -131,6 +140,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['e2', 'd3', 'h7'],
         text: 'Ld3 ziehen, um auf h7 zu schielen.',
         correct: false,
         feedback:
@@ -138,6 +148,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['f1', 'e1', 'e5'],
         text: 'Te1! (und später Lf1), um e5 bombenfest zu überdecken und danach ...c5 mit dxc5 zu beantworten.',
         correct: true,
         feedback:
@@ -145,6 +156,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['e5', 'f6'],
         text: 'Sofort exf6 schlagen, um die Spannung aufzulösen.',
         correct: false,
         feedback:
@@ -170,6 +182,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['a2', 'd2'],
         text: 'Ruhig a3 und d3 spielen, um nichts zu riskieren.',
         correct: false,
         feedback:
@@ -177,6 +190,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['d2', 'd4', 'e8'],
         text: 'Sofort mit d4! das Zentrum aufsprengen, um die e-Linie gegen den unrochierten König zu öffnen!',
         correct: true,
         feedback:
@@ -184,6 +198,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['c4', 'b5', 'c6'],
         text: 'Mit Lb5 den Springer c6 abtauschen.',
         correct: false,
         feedback:
@@ -207,6 +222,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['b2', 'b4', 'c5'],
         text: 'Sofort b4! ziehen, um den Damenflügel aufzureißen.',
         correct: false,
         feedback:
@@ -214,6 +230,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['f3', 'e1', 'd3'],
         text: 'Geduldig den Springer über Se1-d3 umgruppieren, um beide Flügel (b4 und f4) zu kontrollieren.',
         correct: true,
         feedback:
@@ -221,6 +238,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['g2', 'g4'],
         text: 'Mit g4 sofort am Königsflügel angreifen.',
         correct: false,
         feedback:
@@ -244,6 +262,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['a2', 'a4', 'b5'],
         text: 'Mit a4! den Vorstoß ...b5 sofort und dauerhaft verhindern.',
         correct: true,
         feedback:
@@ -251,6 +270,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['d2', 'd4'],
         text: 'Sofort d4 spielen und den Damenflügel ignorieren.',
         correct: false,
         feedback:
@@ -258,6 +278,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['b1', 'a3'],
         text: 'Mit Sa3 den Springer am Rand entwickeln.',
         correct: false,
         feedback:
@@ -281,6 +302,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['e3', 'h6', 'g7'],
         text: 'Sofort Lh6 ziehen, um den Läufer g7 abzutauschen.',
         correct: false,
         feedback:
@@ -288,6 +310,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['c1', 'b1', 'a2'],
         text: 'Kb1! – raus aus der halboffenen c-Linie und den Bauern a2 decken.',
         correct: true,
         feedback:
@@ -295,6 +318,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['d4', 'c6'],
         text: 'Sxc6 bxc6 spielen, um die Struktur zu ändern.',
         correct: false,
         feedback:
@@ -320,6 +344,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['d2', 'b3', 'a5'],
         text: 'Über Sb3 nach a5 an den Damenflügel.',
         correct: false,
         feedback:
@@ -327,6 +352,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['d2', 'f1', 'g3'],
         text: 'Über Sf1 nach g3 (mit Blick auf das Traumfeld f5) und gleichzeitig die Diagonale für Lc1 öffnen!',
         correct: true,
         feedback:
@@ -334,6 +360,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['a2', 'a3'],
         text: 'Auf d2 stehen lassen und einfach a3 spielen.',
         correct: false,
         feedback:
@@ -357,6 +384,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['f3', 'e5', 'd7'],
         text: 'Mit Se5! den Vorposten besetzen (später f4) – und niemals gegen den schlechten Läufer abtauschen!',
         correct: true,
         feedback:
@@ -364,6 +392,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['b2', 'b3', 'c5'],
         text: 'Mit b3 ruhig aufbauen und abwarten.',
         correct: false,
         feedback:
@@ -371,6 +400,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['h2', 'h3'],
         text: 'Sofort h3 ziehen, um ...Lg4 zu verhindern.',
         correct: false,
         feedback:
@@ -394,6 +424,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['d1', 'e2'],
         text: 'Ruhig De2 ziehen, um zuerst die Türme zu verbinden.',
         correct: false,
         feedback:
@@ -401,6 +432,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['d3', 'h7', 'f3', 'g5'],
         text: 'Sofort Lxh7+! Kxh7 Sg5+ Kg8 Dh5! – alle 3 Bedingungen für das Greek Gift sind erfüllt!',
         correct: true,
         feedback:
@@ -408,6 +440,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['a2', 'a3', 'b4'],
         text: 'Mit a3 den Läufer b4 befragen.',
         correct: false,
         feedback:
@@ -431,6 +464,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['h7', 'h6', 'g4'],
         text: 'Mit ...h6? den Bauern g4 aufhalten.',
         correct: false,
         feedback:
@@ -438,6 +472,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['d6', 'd5', 'e1'],
         text: 'Sofort mit ...d5! im Zentrum kontern, um Linien gegen den weißen König zu öffnen!',
         correct: true,
         feedback:
@@ -445,6 +480,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['g8', 'h8'],
         text: 'Mit ...Kh8 den König in die Ecke stellen.',
         correct: false,
         feedback:
@@ -470,6 +506,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['g1', 'f2', 'a2'],
         text: 'Mit Kf2 zuerst den König aktivieren und die Damen auf dem Brett lassen.',
         correct: false,
         feedback:
@@ -477,6 +514,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['e3', 'e8', 'e4'],
         text: 'Mit De8+! Kh7 De4+! den Damentausch erzwingen – das entstehende Bauernendspiel ist 100 % gewonnen!',
         correct: true,
         feedback:
@@ -484,6 +522,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['a3', 'a4'],
         text: 'Mit a4 sofort den Mehrbauern vorschieben.',
         correct: false,
         feedback:
@@ -507,6 +546,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['d4', 'e6'],
         text: 'Sehr gut – nach Sxe6 fxe6 hat Schwarz einen isolierten Doppelbauern.',
         correct: false,
         feedback:
@@ -514,6 +554,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['g2', 'f3', 'e4'],
         text: 'Schlecht! Erst den König über Kf3-e4 aktivieren und dann mit f5 durchbrechen.',
         correct: true,
         feedback:
@@ -521,6 +562,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['d4', 'c6'],
         text: 'Mit Sc6 den Springer an den Damenflügel bringen.',
         correct: false,
         feedback:
@@ -544,6 +586,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['g1', 'f1', 'c3'],
         text: 'Sofort Kf1 ziehen, um den König zu aktivieren.',
         correct: false,
         feedback:
@@ -551,6 +594,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['c3', 'd4', 'a7'],
         text: 'Mit Ld4! den Läufer zentralisieren, den Tausch vermeiden und gleichzeitig a7 angreifen!',
         correct: true,
         feedback:
@@ -558,6 +602,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['c3', 'g7'],
         text: 'Mit Lxg7 Kxg7 sofort ins Bauernendspiel abwickeln.',
         correct: false,
         feedback:
@@ -581,6 +626,7 @@ export const STRATEGY_QUIZZES = [
     options: [
       {
         id: 'a',
+        squares: ['e3', 'c6'],
         text: 'Ja! Lxc6 bxc6 ruiniert die schwarze Bauernstruktur.',
         correct: false,
         feedback:
@@ -588,6 +634,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'b',
+        squares: ['a2', 'a3', 'c3', 'e3'],
         text: 'Nein! Das Läuferpaar behalten, dem Springer mit a3! alle Felder nehmen und den König aktivieren.',
         correct: true,
         feedback:
@@ -595,6 +642,7 @@ export const STRATEGY_QUIZZES = [
       },
       {
         id: 'c',
+        squares: ['e3', 'a7'],
         text: 'Lxa7 schlagen, um sofort einen Bauern zu gewinnen.',
         correct: false,
         feedback:
