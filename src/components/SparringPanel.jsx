@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Swords, CheckCircle2, Sparkles, Trophy } from 'lucide-react';
+import { Swords, CheckCircle2, Sparkles, Trophy, X } from 'lucide-react';
 
 const SparringPanel = memo(function SparringPanel({
   sparringGroup,
@@ -19,7 +19,9 @@ const SparringPanel = memo(function SparringPanel({
   showSparringHint,
   moveHistory,
   smartWinReady,
-  onAcceptSmartWin
+  onAcceptSmartWin,
+  customSparring,
+  onClearCustomSparring
 }) {
   const userTurnChar = currentSparring.side === 'white' ? 'w' : 'b';
   const isStockfishTurn = game.turn() !== userTurnChar && !game.isGameOver();
@@ -85,6 +87,29 @@ const SparringPanel = memo(function SparringPanel({
               </button>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* Aktive benutzerdefinierte Stellung (aus Eröffnungen / Partien / Buch) */}
+      {customSparring && (
+        <div className="p-3 rounded-xl bg-sky-950/50 border border-sky-500/60 text-sky-100 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="font-extrabold text-sky-300">
+              Eigene Sparring-Stellung aktiv
+            </div>
+            <div className="text-[11px] text-sky-200/85">
+              {customSparring.title} • Du spielst {customSparring.side === 'white' ? 'Weiß' : 'Schwarz'}
+            </div>
+          </div>
+          {onClearCustomSparring && (
+            <button
+              onClick={onClearCustomSparring}
+              className="px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-stone-200 font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              Standard-Sparrings
+            </button>
+          )}
         </div>
       )}
 

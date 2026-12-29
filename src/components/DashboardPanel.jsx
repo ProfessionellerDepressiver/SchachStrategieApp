@@ -23,6 +23,8 @@ const DashboardPanel = memo(function DashboardPanel({
   gameArchive,
   openingStats,
   onNavigate,
+  onOpenOpeningPack,
+  onOpenOpeningDrills,
   onExportBackup,
   onImportBackup,
   backupStatus
@@ -42,6 +44,36 @@ const DashboardPanel = memo(function DashboardPanel({
   const totalPhaseErrs =
     phaseTotals.opening + phaseTotals.midgame + phaseTotals.endgame;
 
+  // Aggregierte Eröffnungs-Fehler nach erkannter Eröffnung aus dem Partien-Archiv
+  const openingWeaknesses = Object.values(
+    gameArchive.reduce((acc, g) => {
+      const op = g.opening;
+      if (!op || !op.name || op.name.includes('Unbekannte')) return acc;
+      const errCount =
+        (g.phaseBlunders?.opening || 0) +
+        (g.phaseBlunders?.midgame || 0) +
+        (g.phaseBlunders?.endgame || 0);
+      const key = op.drillPackId || op.name;
+      if (!acc[key]) {
+        acc[key] = {
+          key,
+          eco: op.eco || '',
+          name: op.name,
+          drillPackId: op.drillPackId || null,
+          games: 0,
+          openingErrors: 0,
+          totalErrors: 0
+        };
+      }
+      acc[key].games += 1;
+      acc[key].openingErrors += g.phaseBlunders?.opening || 0;
+      acc[key].totalErrors += errCount;
+      return acc;
+    }, {})
+  )
+    .sort((a, b) => b.openingErrors - a.openingErrors || b.totalErrors - a.totalErrors)
+    .slice(0, 3);
+
   const dailyGoals = [
     {
       title: 'Eröffnungs-Repertoire festigen (32 Pakete)',
@@ -52,8 +84,8 @@ const DashboardPanel = memo(function DashboardPanel({
             }`
           : '174 Atlas-Varianten, Ketten-Abfrage & Flashcards bereit',
       done: openingStats.mastered > 0 && openingStats.errors === 0,
-      actionLabel: 'Eröffnungen',
-      onClick: () => onNavigate('openings')
+      actionLabel: openingStats.errors > 0 ? 'Fehler üben' : 'Eröffnungen',
+      onClick: () => (openingStats.errors > 0 && onOpenOpeningDrills ? onOpenOpeningDrills() : onNavigate('openings'))
     },
     {
       title: 'Fällige Plan-Quizzes (SRS)',
@@ -213,6 +245,41 @@ const DashboardPanel = memo(function DashboardPanel({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {openingWeaknesses.length > 0 && (
+          <div className="pt-2.5 border-t border-stone-800 space-y-2">
+            <div className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+              <Compass className="w-3.5 h-3.5" />
+              Eröffnungen aus deinen Partien gezielt trainieren
+            </div>
+            <div className="space-y-1.5">
+              {openingWeaknesses.map((w) => (
+                <div
+                  key={w.key}
+                  className="p-2 rounded-lg bg-stone-900 border border-stone-800 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-stone-100 truncate">
+                      {w.eco ? `${w.eco} • ` : ''}
+                      {w.name}
+                    </div>
+                    <div className="text-[10px] text-stone-400">
+                      {w.games} Partie{w.games === 1 ? '' : 'n'} • {w.openingErrors} Eröffnungsfehler ({w.totalErrors} gesamt)
+                    </div>
+                  </div>
+                  {w.drillPackId && onOpenOpeningPack && (
+                    <button
+                      onClick={() => onOpenOpeningPack(w.drillPackId)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-extrabold text-[11px] shrink-0 cursor-pointer"
+                    >
+                      Üben →
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>

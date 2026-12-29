@@ -335,5 +335,61 @@ export const SOLITAIRE_GAMES = [
       2: '21. f4! – Bereitet den unaufhaltsamen Vorstoß e5 und f5 vor.',
       6: '23. Lc4! – Fesselt den schwachen Bauern e6 dauerhaft.'
     }
+  },
+  {
+    id: 'sol-kasparov-anand-1995',
+    title: "Garri Kasparow vs. Viswanathan Anand (1995)",
+    subtitle: "Englischer Angriff im Najdorf: 6. Le3, g4-Sturm & Sd5!",
+    side: 'white',
+    startFen: 'rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6',
+    moves: ['Be3', 'e6', 'g4', 'h6', 'f4', 'Nc6', 'Qf3', 'e5', 'Nf5', 'g6', 'Ng3', 'exf4', 'Qxf4', 'Be6', 'O-O-O', 'Qe7', 'Nd5', 'Bxd5', 'exd5', 'Ne5', 'Qa4+', 'Qd7', 'Qb3', 'Nfxg4', 'Bd4', 'Be7', 'h3', 'Nf6', 'Bxe5', 'dxe5', 'd6', 'Bd8', 'Bc4'],
+    notes: {
+      0: "6. Le3! – Der moderne Englische Angriff gegen Najdorf!",
+      2: "7. g4! – Sofortiger Bauernsturm am Königsflügel.",
+      8: "10. Sf5! – Der Springer stört die gesamte schwarze Koordination.",
+      16: "14. Sd5! – Bricht das Zentrum vor dem schwarzen König auf."
+    }
+  },
+  {
+    id: 'sol-spassky-geller-1968',
+    title: "Boris Spassky vs. Efim Geller (Sukhumi 1968)",
+    subtitle: "Geschlossenes Sizilianisch: Spasskys klassischer Königsangriff",
+    side: 'white',
+    startFen: 'r1bqk1nr/pp2ppbp/2np2p1/2p5/4P3/2NP2P1/PPP2PBP/R1BQK1NR w KQkq - 1 6',
+    moves: ['f4', 'Nf6', 'Nf3', 'O-O', 'O-O', 'Rb8', 'h3', 'b5', 'a3', 'a5', 'Be3', 'b4', 'axb4', 'axb4', 'Ne2', 'Bb7', 'b3', 'Ra8', 'Rc1', 'Ra2', 'g4', 'Qa8', 'Qe1', 'Qa6', 'Qf2', 'Na7', 'f5', 'Nb5', 'fxg6', 'hxg6', 'Ng5'],
+    notes: {
+      0: "6. f4! – Spasskys Raumgewinn bereitet den Königsangriff vor.",
+      8: "10. a3! – Bremst den schwarzen Damenflügelsturm souverän aus.",
+      20: "16. g4! – Eröffnet den direkten Angriff auf den schwarzen König.",
+      26: "19. f5! – Reißt die f-Linie gegen g7/h7 endgültig auf."
+    }
+  },
+  {
+    id: 'sol-fischer-najdorf-1962',
+    title: "Bobby Fischer vs. Miguel Najdorf (Varna 1962)",
+    subtitle: "Fischers 6. h3 & g4-Sturm gegen die Najdorf-Variante",
+    side: 'white',
+    startFen: 'rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6',
+    moves: ['h3', 'Nc6', 'g4', 'Nxd4', 'Qxd4', 'e5', 'Qd3', 'Be7', 'g5', 'Nd7', 'Be3', 'Nc5', 'Qd2', 'Be6', 'O-O-O', 'O-O', 'f3', 'Rc8', 'Kb1', 'Nd7', 'h4', 'b5', 'Bh3', 'Bxh3', 'Rxh3', 'Nb6', 'Bxb6', 'Qxb6', 'Nd5', 'Qd8', 'f4', 'exf4', 'Qxf4', 'Qd7', 'Qf5'],
+    notes: {
+      0: "6. h3! – Fischers legendäre Vorbereitung für g2-g4.",
+      2: "7. g4! – Sofortiger Raumgewinn am Königsflügel.",
+      18: "15. Kb1! – Pflicht-Prophylaxe nach langer Rochade.",
+      28: "20. Sd5! – Besetzt das ewige Traumfeld d5 im Najdorf."
+    }
+  },
+  {
+    id: 'sol-kasparov-topalov-1999',
+    title: "Garri Kasparow vs. Wesselin Topalow (Wijk aan Zee 1999)",
+    subtitle: "Kasparows Unsterbliche: 150-Angriff gegen Pirc & Turmopfer Txd4!!",
+    side: 'white',
+    startFen: 'r1bqk2r/p2nppbp/2pp1np1/1p6/3PP3/2N1BP2/PPPQN1PP/R3KB1R w KQkq - 2 8',
+    moves: ['Bh6', 'Bxh6', 'Qxh6', 'Bb7', 'a3', 'e5', 'O-O-O', 'Qe7', 'Kb1', 'a6', 'Nc1', 'O-O-O', 'Nb3', 'exd4', 'Rxd4', 'c5', 'Rd1', 'Nb6', 'g3', 'Kb8', 'Na5', 'Ba8', 'Bh3', 'd5', 'Qf4+', 'Ka7', 'Rhe1', 'd4', 'Nd5', 'Nbxd5', 'exd5', 'Qd6', 'Rxd4'],
+    notes: {
+      0: "8. Lh6! – Tauscht den wichtigen Verteidiger auf g7 ab.",
+      8: "12. Kb1! – Sichert den König vor dem zentralen Sturm.",
+      28: "22. Sd5! – Leitet die unsterbliche Kombination ein.",
+      32: "24. Txd4!! – Eines der berühmtesten Turmopfer der Schachgeschichte!"
+    }
   }
 ];

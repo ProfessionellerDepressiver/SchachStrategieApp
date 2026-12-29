@@ -34,8 +34,12 @@ import { parsePgnStudyToLessons } from './utils/pgnImporter';
 import {
   analyzeOwnGame,
   analyzeOwnGameDeep,
+  enrichLegacyGameReview,
   MOVE_CLASS_META
 } from './utils/gameBlunderScanner';
+import { saveOpeningLineAsCustomPack } from './utils/openingBookMatcher';
+import { analyzePositionPrinciples } from './openings/engine/chessEngine';
+import { THEORY_ARROW_COLORS } from './openings/utils/audioAndFen';
 import {
   fetchChessComGames,
   fetchLichessGames
@@ -149,6 +153,8 @@ export default function App() {
   const [selectedSparringId, setSelectedSparringId] = useState(
     SPARRING_ENDGAMES[0].id
   );
+  const [customSparring, setCustomSparring] = useState(null);
+  const [openingsLaunchRequest, setOpeningsLaunchRequest] = useState(null);
   const [sparringDone, setSparringDone] = useState(() => readMigratedJson(LS_SPARRING_DONE, []));
   const [isEngineThinking, setIsEngineThinking] = useState(false);
   const [blunderAlert, setBlunderAlert] = useState(null);
@@ -221,10 +227,17 @@ export default function App() {
   const deepScanCancelRef = useRef(false);
   const opponentWaitStartRef = useRef({ fen: '', time: 0 });
 
-  const [gameReview, setGameReview] = useState(() => readMigratedJson(LS_GAME_REVIEW, null));
-  const [gameArchive, setGameArchive] = useState(() => readMigratedJson(LS_GAME_ARCHIVE, []));
+  const [gameReview, setGameReview] = useState(() => {
+    const saved = readMigratedJson(LS_GAME_REVIEW, null);
+    return saved ? enrichLegacyGameReview(saved) : null;
+  });
+  const [gameArchive, setGameArchive] = useState(() => {
+    const list = readMigratedJson(LS_GAME_ARCHIVE, []);
+    return Array.isArray(list) ? list.map((g) => enrichLegacyGameReview(g)) : [];
+  });
   const [activeReviewPly, setActiveReviewPly] = useState(0);
   const [showOwnGameArrow, setShowOwnGameArrow] = useState(false);
+  const [showBookArrows, setShowBookArrows] = useState(true);
   const [isExploringAnalysis, setIsExploringAnalysis] = useState(false);
 
   const [blunderPuzzles, setBlunderPuzzles] = useState(() => readMigratedJson(LS_BLUNDER_PUZZLES, []));
@@ -389,6 +402,127 @@ export default function App() {
     setMode(nextMode);
   };
 
+  // --- SYNERGIE-HANDLER ZWISCHEN ALLEN REITERN ---
+  const handleOpenOpeningPack = (packId) => {
+    setOpeningsLaunchRequest({ id: Date.now(), type: 'drill', packId });
+    handleSwitchMode('openings');
+  };
+
+  const handleOpenOpeningDrills = () => {
+    setOpeningsLaunchRequest({ id: Date.now(), type: 'drill', packId: null });
+    handleSwitchMode('openings');
+  };
+
+  const handleOpenOpeningInTheory = (moves) => {
+    setOpeningsLaunchRequest({
+      id: Date.now(),
+      type: 'explore',
+      moves: Array.isArray(moves) ? moves : [],
+      baseFen: null
+    });
+    handleSwitchMode('openings');
+  };
+
+  const handleSaveOpeningAsDrill = (reviewObj) => {
+    try {
+      const op = reviewObj?.opening;
+      const moves = op?.openingMoves || [];
+      const title =
+        op?.name && !op.name.includes('Unbekannte')
+          ? `${op.name} (Eigene Partie)`
+          : `${reviewObj?.whiteName || 'Weiß'} vs. ${reviewObj?.blackName || 'Schwarz'}`;
+      const savedPack = saveOpeningLineAsCustomPack({
+        title,
+        side: reviewObj?.userSide || scanSide || 'white',
+        moves,
+        note: `Aus Partie ${reviewObj?.whiteName || 'Weiß'} vs. ${reviewObj?.blackName || 'Schwarz'} (${op?.eco || 'PGN'}) gespeichert.`
+      });
+      setOpeningStats(getOpeningProgressSummary());
+      setFeedback({
+        type: 'success',
+        text: `Eröffnungs-Drill „${savedPack.name}“ gespeichert! Du findest ihn jetzt unter Eröffnungen → Abfrage.`
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err.message || 'Eröffnungs-Drill konnte nicht gespeichert werden.'
+      });
+    }
+  };
+
+  const handleStartCustomSparring = (targetFen, side, title = 'Eigene Stellung') => {
+    const cleanG = new Chess();
+    try {
+      cleanG.load(targetFen);
+    } catch {
+      return;
+    }
+    const chosenSide =
+      side === 'white' || side === 'black'
+        ? side
+        : cleanG.turn() === 'b'
+        ? 'black'
+        : 'white';
+    setCustomSparring({
+      id: `sp-custom-${Date.now()}`,
+      group: 'Eigene Stellung',
+      title: title || 'Eigene Sparring-Stellung',
+      difficulty: 'Freies Sparring',
+      goalType: 'win',
+      targetMoves: 12,
+      side: chosenSide,
+      fen: cleanG.fen(),
+      hintMove: null,
+      blunderThreshold: 2.0,
+      concept:
+        'Spiele diese Stellung aus deinem Training frei gegen Stockfish aus. Der Live-Blunder-Wächter schlägt sofort Alarm, falls du deinen Vorteil verschenkst!',
+      goalText: `Spiele die Stellung als ${chosenSide === 'white' ? 'Weiß' : 'Schwarz'} sauber aus.`
+    });
+    setSparringAutoOpponent(true);
+    handleSwitchMode('sparring');
+  };
+
+  const handleOpenQuizCategory = (category) => {
+    setEloFilter('Alle');
+    setQuizFilter(category || 'Alle');
+    handleSwitchMode('quiz');
+  };
+
+  const handleOpenSparringGroup = (group) => {
+    setCustomSparring(null);
+    setSparringGroup(group || 'Alle');
+    const firstMatch =
+      group && group !== 'Alle'
+        ? SPARRING_ENDGAMES.find((s) => s.group === group)
+        : SPARRING_ENDGAMES[0];
+    if (firstMatch) setSelectedSparringId(firstMatch.id);
+    handleSwitchMode('sparring');
+  };
+
+  const handlePlayBookContinuation = (san) => {
+    if (!san) return;
+    const temp = new Chess(game.fen());
+    let mv = null;
+    try {
+      mv = temp.move(san);
+    } catch {
+      return;
+    }
+    if (!mv) return;
+    setIsExploringAnalysis(true);
+    setGame(temp);
+    setFen(temp.fen());
+    setFenHistory((prev) => [...prev, temp.fen()]);
+    setMoveHistory((prev) => [...prev, mv.san]);
+    setSelectedSquare(null);
+    setLegalTargets([]);
+    playMoveSound(Boolean(mv.captured));
+    setFeedback({
+      type: 'info',
+      text: `Buch-Alternative ${mv.san} ausprobiert. Klicke auf „Zurück zur Partie“, um zur gespielten Variante zurückzukehren.`
+    });
+  };
+
   // Stockfish Init (läuft nur außerhalb des Eröffnungs-Bereichs – maximal 1 aktiver Worker gleichzeitig!)
   useEffect(() => {
     if (isOpeningsMode) {
@@ -462,8 +596,11 @@ export default function App() {
   );
 
   const currentSparring = useMemo(
-    () => SPARRING_ENDGAMES.find((s) => s.id === selectedSparringId) || SPARRING_ENDGAMES[0],
-    [selectedSparringId]
+    () =>
+      customSparring ||
+      SPARRING_ENDGAMES.find((s) => s.id === selectedSparringId) ||
+      SPARRING_ENDGAMES[0],
+    [customSparring, selectedSparringId]
   );
 
   const filteredSparrings = useMemo(() => {
@@ -774,9 +911,11 @@ export default function App() {
   }, [fen, mode, currentSparring, sparringAutoOpponent, sparringDifficulty, engineEval, blunderAlert, freePlayMode, userMovesCount, sparringDone]);
 
   const markSparringSolved = (msg) => {
-    setSparringDone((prev) =>
-      prev.includes(currentSparring.id) ? prev : [...prev, currentSparring.id]
-    );
+    if (!currentSparring.id.startsWith('sp-custom-')) {
+      setSparringDone((prev) =>
+        prev.includes(currentSparring.id) ? prev : [...prev, currentSparring.id]
+      );
+    }
     setFeedback({ type: 'success', text: msg });
   };
 
@@ -1449,16 +1588,34 @@ export default function App() {
     } else if (mode === 'quiz' && showQuizHint && quizPhase === 'move') {
       const a = sanToArrow(currentQuiz.bestMove, '#22c55e');
       if (a) arrows.push(a);
-    } else if (mode === 'pgn' && showOwnGameArrow) {
-      if (engineEval?.fen === fen && engineEval?.bestMove?.from && engineEval?.bestMove?.to) {
-        arrows.push({
-          startSquare: engineEval.bestMove.from,
-          endSquare: engineEval.bestMove.to,
-          color: '#06b6d4'
-        });
-      } else if (pgnSubTab === 'blunders' && moveHistory.length === 0 && currentBlunderPuzzle?.bestMove) {
-        const a = sanToArrow(currentBlunderPuzzle.bestMove, '#06b6d4');
-        if (a) arrows.push(a);
+    } else if (mode === 'pgn') {
+      if (
+        pgnSubTab === 'analysis' &&
+        !isExploringAnalysis &&
+        showBookArrows &&
+        gameReview?.timeline?.[activeReviewPly]?.bookMoves?.length > 0
+      ) {
+        gameReview.timeline[activeReviewPly].bookMoves
+          .slice(0, 4)
+          .forEach((bmSan, idx) => {
+            const a = sanToArrow(
+              bmSan,
+              THEORY_ARROW_COLORS[idx % THEORY_ARROW_COLORS.length]
+            );
+            if (a) arrows.push(a);
+          });
+      }
+      if (showOwnGameArrow) {
+        if (engineEval?.fen === fen && engineEval?.bestMove?.from && engineEval?.bestMove?.to) {
+          arrows.push({
+            startSquare: engineEval.bestMove.from,
+            endSquare: engineEval.bestMove.to,
+            color: '#06b6d4'
+          });
+        } else if (pgnSubTab === 'blunders' && moveHistory.length === 0 && currentBlunderPuzzle?.bestMove) {
+          const a = sanToArrow(currentBlunderPuzzle.bestMove, '#06b6d4');
+          if (a) arrows.push(a);
+        }
       }
     } else if (mode === 'book' && activeBookDiagram && bookMoveIdx < activeBookDiagram.moves.length) {
       const a = sanToArrow(activeBookDiagram.moves[bookMoveIdx], '#818cf8');
@@ -1481,6 +1638,10 @@ export default function App() {
     game,
     engineEval,
     showOwnGameArrow,
+    showBookArrows,
+    isExploringAnalysis,
+    gameReview,
+    activeReviewPly,
     pgnSubTab,
     currentBlunderPuzzle
   ]);
@@ -1530,6 +1691,33 @@ export default function App() {
     });
     return styles;
   }, [mode, pgnSubTab, isExploringAnalysis, gameReview, activeReviewPly, quizPhase, showPlanHint, currentQuiz, selectedSquare, legalTargets]);
+
+  // Offline-Prinzipien-Diagnose für das Analysebrett unter „Eigene Partien“
+  const analysisPrinciples = useMemo(() => {
+    if (mode !== 'pgn' || pgnSubTab !== 'analysis' || !gameReview?.timeline?.length) {
+      return null;
+    }
+    const pt = gameReview.timeline[activeReviewPly];
+    if (!pt || activeReviewPly <= 0 || pt.isBook) return null;
+    try {
+      const histToPly = gameReview.timeline
+        .slice(1, activeReviewPly + 1)
+        .map((item) => item.san);
+      const engAdapter =
+        engineEval && engineEval.fen === fen
+          ? {
+              evalScore: engineEval.numericEval || 0,
+              mateIn: null,
+              bestMove: engineEval.bestMove || null,
+              depth: 12,
+              engineName: engineEval.source || 'Stockfish'
+            }
+          : null;
+      return analyzePositionPrinciples(fen, histToPly, engAdapter);
+    } catch {
+      return null;
+    }
+  }, [mode, pgnSubTab, gameReview, activeReviewPly, fen, engineEval]);
 
   const whiteBarPercent = useMemo(() => {
     const val = Number(engineEval?.numericEval || 0);
@@ -1681,7 +1869,13 @@ export default function App() {
             </div>
           }
         >
-          <OpeningsWorkspace boardThemeId={boardTheme} isOffline={isOffline} />
+          <OpeningsWorkspace
+            boardThemeId={boardTheme}
+            isOffline={isOffline}
+            launchRequest={openingsLaunchRequest}
+            onLaunchConsumed={() => setOpeningsLaunchRequest(null)}
+            onStartSparringFromPosition={handleStartCustomSparring}
+          />
         </Suspense>
       ) : (
       <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -1966,6 +2160,8 @@ export default function App() {
               gameArchive={gameArchive}
               openingStats={openingStats}
               onNavigate={(target) => handleSwitchMode(target)}
+              onOpenOpeningPack={handleOpenOpeningPack}
+              onOpenOpeningDrills={handleOpenOpeningDrills}
               onExportBackup={handleExportBackup}
               onImportBackup={handleImportBackup}
               backupStatus={backupStatus}
@@ -1982,7 +2178,12 @@ export default function App() {
               setSparringDifficulty={setSparringDifficulty}
               filteredSparrings={filteredSparrings}
               currentSparring={currentSparring}
-              setSelectedSparringId={setSelectedSparringId}
+              setSelectedSparringId={(id) => {
+                setCustomSparring(null);
+                setSelectedSparringId(id);
+              }}
+              customSparring={customSparring}
+              onClearCustomSparring={() => setCustomSparring(null)}
               sparringDone={sparringDone}
               userMovesCount={userMovesCount}
               game={game}
@@ -2026,6 +2227,7 @@ export default function App() {
               chosenOptionId={chosenOptionId}
               handleQuizOptionClick={handleQuizOptionClick}
               setShowQuizHint={setShowQuizHint}
+              onOpenOpeningPack={handleOpenOpeningPack}
             />
           )}
 
@@ -2120,17 +2322,28 @@ export default function App() {
               gameReview={gameReview}
               gameArchive={gameArchive}
               onLoadArchivedReview={(arch) => {
-                setGameReview(arch);
-                setScanSide(arch.userSide || 'white');
+                const enriched = enrichLegacyGameReview(arch);
+                setGameReview(enriched);
+                setScanSide(enriched.userSide || 'white');
                 setActiveReviewPly(0);
                 setIsExploringAnalysis(false);
-                if (arch.timeline?.[0]) {
-                  loadBoardPosition(arch.timeline[0].fen, arch.userSide || 'white');
+                if (enriched.timeline?.[0]) {
+                  loadBoardPosition(enriched.timeline[0].fen, enriched.userSide || 'white');
                 }
               }}
               activeReviewPly={activeReviewPly}
               isExploringAnalysis={isExploringAnalysis}
               jumpToReviewPly={jumpToReviewPly}
+              showBookArrows={showBookArrows}
+              setShowBookArrows={setShowBookArrows}
+              analysisPrinciples={analysisPrinciples}
+              onOpenOpeningPack={handleOpenOpeningPack}
+              onOpenOpeningInTheory={handleOpenOpeningInTheory}
+              onSaveOpeningAsDrill={handleSaveOpeningAsDrill}
+              onSparFromCurrentPosition={(title) =>
+                handleStartCustomSparring(fen, boardOrientation, title)
+              }
+              onPlayBookContinuation={handlePlayBookContinuation}
               blunderPuzzles={blunderPuzzles}
               currentBlunderPuzzle={currentBlunderPuzzle}
               setSelectedBlunderId={setSelectedBlunderId}
@@ -2157,6 +2370,12 @@ export default function App() {
               activeBookDiagram={activeBookDiagram}
               bookMoveIdx={bookMoveIdx}
               jumpToBookMove={jumpToBookMove}
+              onOpenQuizCategory={handleOpenQuizCategory}
+              onOpenSparringGroup={handleOpenSparringGroup}
+              onOpenOpeningPack={handleOpenOpeningPack}
+              onSparFromCurrentPosition={(title) =>
+                handleStartCustomSparring(fen, boardOrientation, title)
+              }
             />
           )}
         </div>

@@ -5,7 +5,8 @@ import {
   CheckCircle2,
   Target,
   HelpCircle,
-  Clock
+  Clock,
+  Compass
 } from 'lucide-react';
 
 const QuizPanel = memo(function QuizPanel({
@@ -29,7 +30,8 @@ const QuizPanel = memo(function QuizPanel({
   setShowPlanHint,
   chosenOptionId,
   handleQuizOptionClick,
-  setShowQuizHint
+  setShowQuizHint,
+  onOpenOpeningPack
 }) {
   const srsInfo = quizSrs[currentQuiz.id];
 
@@ -254,7 +256,18 @@ const QuizPanel = memo(function QuizPanel({
         )}
 
         {quizPhase === 'done' && (
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            {currentQuiz.relatedOpeningPackId && onOpenOpeningPack ? (
+              <button
+                onClick={() => onOpenOpeningPack(currentQuiz.relatedOpeningPackId)}
+                className="px-3 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 font-bold flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <Compass className="w-3.5 h-3.5 text-sky-400" />
+                Eröffnung üben: {currentQuiz.relatedOpeningLabel || 'Repertoire'} →
+              </button>
+            ) : (
+              <span />
+            )}
             <button
               onClick={() => {
                 const idx = filteredQuizzes.findIndex(
@@ -264,7 +277,7 @@ const QuizPanel = memo(function QuizPanel({
                   filteredQuizzes[(idx + 1) % filteredQuizzes.length];
                 if (next) setSelectedQuizId(next.id);
               }}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
             >
               Nächste Aufgabe →
             </button>

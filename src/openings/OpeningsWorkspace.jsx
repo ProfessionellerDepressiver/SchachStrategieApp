@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { Chess } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
-import { BookOpen, RotateCcw, Undo2, Eye, EyeOff, Volume2, VolumeX, Compass, Repeat, Layers, Search, X, Target, Play } from 'lucide-react';
+import { BookOpen, RotateCcw, Undo2, Eye, EyeOff, Volume2, VolumeX, Compass, Repeat, Layers, Search, X, Target, Play, Swords } from 'lucide-react';
 import {
   playChessSound,
   THEORY_ARROW_COLORS,
@@ -35,7 +35,7 @@ const createLastMoveSquares = (move) =>
       }
     : {};
 
-export default function OpeningsWorkspace({ boardThemeId = 'walnut', isOffline = false }) {
+export default function OpeningsWorkspace({ boardThemeId = 'walnut', isOffline = false, launchRequest = null, onLaunchConsumed = null, onStartSparringFromPosition = null }) {
   const [appMode, setAppMode] = useState('explore'); // 'explore' | 'drill'
   const [exploreStartFen, setExploreStartFen] = useState(null);
   const [game, setGame] = useState(() => new Chess());
@@ -487,6 +487,21 @@ export default function OpeningsWorkspace({ boardThemeId = 'walnut', isOffline =
     setRequestedDrillPackId(null);
   }, []);
 
+  // Reagiert auf Direkt-Sprünge aus Partien, Lehrbuch, Plan-Quiz oder Dashboard
+  useEffect(() => {
+    if (!launchRequest) return;
+    if (launchRequest.type === 'drill') {
+      setDrillAnalysisFen(null);
+      if (launchRequest.packId) {
+        setRequestedDrillPackId(launchRequest.packId);
+      }
+      setAppMode('drill');
+    } else if (launchRequest.type === 'explore') {
+      handleJumpToExplore(launchRequest.moves || [], launchRequest.baseFen || null);
+    }
+    if (onLaunchConsumed) onLaunchConsumed();
+  }, [launchRequest, handleJumpToExplore, onLaunchConsumed]);
+
   const handleLoadAtlasOpening = (opening) => {
     handleJumpToExplore(opening.moves, null);
     setIsAtlasOpen(false);
@@ -776,6 +791,22 @@ export default function OpeningsWorkspace({ boardThemeId = 'walnut', isOffline =
                 <span>Pfeile</span>
               </button>
             </div>
+
+            {onStartSparringFromPosition && (
+              <button
+                onClick={() =>
+                  onStartSparringFromPosition(
+                    fen,
+                    boardOrientation,
+                    currentNode?.encyclopediaData?.name || 'Eröffnungs-Stellung'
+                  )
+                }
+                className="salon-btn w-full py-2.5 px-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/45 text-emerald-200 text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Swords className="w-4 h-4 text-emerald-400" />
+                <span>Ab dieser Stellung gegen Stockfish sparren (mit Blunder-Wächter)</span>
+              </button>
+            )}
 
             {/* Move History Strip */}
             <div className="w-full salon-card border border-amber-900/25 rounded-xl px-4 py-2.5 text-xs text-stone-300 flex items-center space-x-2 overflow-x-auto">

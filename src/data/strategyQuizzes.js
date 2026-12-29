@@ -10,6 +10,8 @@ export const STRATEGY_QUIZZES = [
   // --- KATEGORIE 1: MITTELSPIEL-PLAN & STRUKTUR ---
   {
     id: 'q-carlsbad-plan',
+    relatedOpeningPackId: 'queens-gambit-white',
+    relatedOpeningLabel: "Damengambit (Weiß)",
     eloPack: '1500-1700',
     category: 'Plan & Struktur',
     title: 'Karlsbader Struktur: Welcher Plan knackt Schwarz?',
@@ -133,6 +135,8 @@ export const STRATEGY_QUIZZES = [
   },
   {
     id: 'q-french-chain',
+    relatedOpeningPackId: 'french-black',
+    relatedOpeningLabel: "Französisch (Schwarz)",
     eloPack: '1700-1900',
     category: 'Plan & Struktur',
     title: 'Französische Kette: Zentrum stabilisieren',
@@ -176,6 +180,8 @@ export const STRATEGY_QUIZZES = [
   // --- KATEGORIE 2: PROPHYLAXE & DYNAMIK ---
   {
     id: 'q-dorfman-open',
+    relatedOpeningPackId: 'italian-white',
+    relatedOpeningLabel: "Italienische Partie (Weiß)",
     eloPack: '1500-1700',
     category: 'Prophylaxe & Dynamik',
     title: 'Dorfmans Regel: Wann musst du sofort das Zentrum öffnen?',
@@ -217,6 +223,8 @@ export const STRATEGY_QUIZZES = [
   },
   {
     id: 'q-gelfand-squeeze',
+    relatedOpeningPackId: 'kings-indian-black',
+    relatedOpeningLabel: "Königsindisch (Schwarz)",
     eloPack: '1700-1900',
     category: 'Prophylaxe & Dynamik',
     title: 'Gelfands „Squeeze“: Geduld bei Raumvorteil',
@@ -258,6 +266,8 @@ export const STRATEGY_QUIZZES = [
   },
   {
     id: 'q-proph-a4',
+    relatedOpeningPackId: 'ruy-lopez-white',
+    relatedOpeningLabel: "Spanische Partie (Weiß)",
     eloPack: '1500-1700',
     category: 'Prophylaxe & Dynamik',
     title: 'Prophylaxe im Spanier: Gegnerplan erkennen!',
@@ -299,6 +309,8 @@ export const STRATEGY_QUIZZES = [
   },
   {
     id: 'q-proph-kb1',
+    relatedOpeningPackId: 'sicilian-open-white',
+    relatedOpeningLabel: "Offenes Sizilianisch (Weiß)",
     eloPack: '1500-1700',
     category: 'Prophylaxe & Dynamik',
     title: 'Entgegengesetzte Rochaden: Der wichtigste Sicherheitszug',
@@ -342,6 +354,8 @@ export const STRATEGY_QUIZZES = [
   // --- KATEGORIE 3: ABTAUSCH, MANÖVER & OPFER ---
   {
     id: 'q-karpov-reroute',
+    relatedOpeningPackId: 'italian-white',
+    relatedOpeningLabel: "Italienische Partie (Weiß)",
     eloPack: '1700-1900',
     category: 'Manöver & Opfer',
     title: 'Karpows Prinzip: Schlechteste Figur verbessern',
@@ -383,6 +397,8 @@ export const STRATEGY_QUIZZES = [
   },
   {
     id: 'q-good-knight-outpost',
+    relatedOpeningPackId: 'slav-black',
+    relatedOpeningLabel: "Slawisch (Schwarz)",
     eloPack: '1500-1700',
     category: 'Manöver & Opfer',
     title: 'Vorposten e5 & guter Springer gegen schlechten Läufer',
@@ -424,6 +440,8 @@ export const STRATEGY_QUIZZES = [
   },
   {
     id: 'q-greek-gift',
+    relatedOpeningPackId: 'french-black',
+    relatedOpeningLabel: "Französische Struktur",
     eloPack: '1500-1700',
     category: 'Manöver & Opfer',
     title: 'Angriffs-Checkliste: Funktioniert das Greek Gift (Lxh7+)?',
@@ -465,6 +483,8 @@ export const STRATEGY_QUIZZES = [
   },
   {
     id: 'q-counter-center',
+    relatedOpeningPackId: 'sicilian-dragon-black',
+    relatedOpeningLabel: "Sizilianischer Drache (Schwarz)",
     eloPack: '1700-1900',
     category: 'Manöver & Opfer',
     title: 'Aktive Verteidigung: Wie konterst du den Flügelangriff?',
@@ -674,6 +694,8 @@ export const STRATEGY_QUIZZES = [
   // --- NEUE AUFGABEN v4.0 (Schwerpunkt Schwarz-Perspektive & 1700–2100 Elo) ---
   {
     id: 'q-black-najdorf-e5',
+    relatedOpeningPackId: 'sicilian-najdorf-black',
+    relatedOpeningLabel: "Sizilianisch: Najdorf (Schwarz)",
     eloPack: '1500-1700',
     category: 'Plan & Struktur',
     title: 'Schwarz im Najdorf: Wie konterst du 6. Le3?',
@@ -756,6 +778,8 @@ export const STRATEGY_QUIZZES = [
   },
   {
     id: 'q-black-french-c5',
+    relatedOpeningPackId: 'french-black',
+    relatedOpeningLabel: "Französisch (Schwarz)",
     eloPack: '1500-1700',
     category: 'Plan & Struktur',
     title: 'Schwarz im Franzosen: Die Basis der Bauernkette angreifen',
@@ -797,6 +821,8 @@ export const STRATEGY_QUIZZES = [
   },
   {
     id: 'q-black-exchange-sac-c3',
+    relatedOpeningPackId: 'sicilian-dragon-black',
+    relatedOpeningLabel: "Sizilianischer Drache (Schwarz)",
     eloPack: '1900-2100',
     category: 'Manöver & Opfer',
     title: 'Schwarz im Sizilianer: Das berühmte Qualitätsopfer ...Txc3!',
@@ -838,6 +864,8 @@ export const STRATEGY_QUIZZES = [
   },
   {
     id: 'q-black-maroczy-b5',
+    relatedOpeningPackId: 'sicilian-kan-black',
+    relatedOpeningLabel: "Sizilianisch: Kan (Schwarz)",
     eloPack: '1700-1900',
     category: 'Prophylaxe & Dynamik',
     title: 'Schwarz gegen Maróczy-Bind: Dynamisches Gegenspiel erzwingen',
@@ -1043,6 +1071,8 @@ export const STRATEGY_QUIZZES = [
   },
   {
     id: 'q-black-proph-h5',
+    relatedOpeningPackId: 'sicilian-dragon-black',
+    relatedOpeningLabel: "Sizilianischer Drache (Schwarz)",
     eloPack: '1900-2100',
     category: 'Prophylaxe & Dynamik',
     title: 'Schwarz-Prophylaxe: Stoppe den weißen g4-Bauernsturm!',

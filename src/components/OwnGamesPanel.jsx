@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useState } from 'react';
 import {
   Search,
   Upload,
@@ -9,7 +9,15 @@ import {
   ChevronsRight,
   Download,
   Cpu,
-  History
+  History,
+  BookOpen,
+  Compass,
+  Swords,
+  BookmarkPlus,
+  Activity,
+  AlertTriangle,
+  Target,
+  Eye
 } from 'lucide-react';
 import { MOVE_CLASS_META } from '../utils/gameBlunderScanner';
 
@@ -43,6 +51,15 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
   activeReviewPly,
   isExploringAnalysis,
   jumpToReviewPly,
+  // Buchzüge, Eröffnung & Synergien
+  showBookArrows,
+  setShowBookArrows,
+  analysisPrinciples,
+  onOpenOpeningPack,
+  onOpenOpeningInTheory,
+  onSaveOpeningAsDrill,
+  onSparFromCurrentPosition,
+  onPlayBookContinuation,
   // Blunder Puzzles
   blunderPuzzles,
   currentBlunderPuzzle,
@@ -55,22 +72,138 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
   onDeletePgnLesson,
   setShowPgnModal
 }) {
+  const [showOpeningDetails, setShowOpeningDetails] = useState(false);
+
+  const opening = gameReview?.opening || null;
+  const activePoint =
+    gameReview?.timeline && activeReviewPly >= 0
+      ? gameReview.timeline[activeReviewPly]
+      : null;
+
+  const renderOpeningCard = (compact = false) => {
+    if (!opening || !opening.name) return null;
+    const bookPliesCount = opening.bookDepthPly || 0;
+    const outPly = opening.firstOutOfBookPly;
+    const outMoveNum = outPly ? Math.ceil(outPly / 2) : null;
+    const deviatorLabel =
+      opening.deviatorColor === 'w'
+        ? 'Weiß'
+        : opening.deviatorColor === 'b'
+        ? 'Schwarz'
+        : null;
+
+    return (
+      <div className="p-3.5 rounded-xl bg-gradient-to-br from-amber-950/35 via-stone-950 to-stone-950 border border-amber-700/40 space-y-2.5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="space-y-0.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {opening.eco && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 font-mono font-bold text-[10px]">
+                  {opening.eco}
+                </span>
+              )}
+              <span className="px-2 py-0.5 rounded bg-stone-900 border border-amber-800/40 text-amber-200 text-[10px] font-bold">
+                📖 {bookPliesCount} Buch-Halbzüge
+              </span>
+              {outMoveNum && deviatorLabel && (
+                <span className="text-[10px] text-stone-400">
+                  • {deviatorLabel} verließ Buch in Zug {outMoveNum}
+                </span>
+              )}
+            </div>
+            <div className="font-extrabold text-amber-100 text-xs sm:text-sm leading-snug flex items-center gap-1.5">
+              <Compass className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="truncate">{opening.name}</span>
+            </div>
+          </div>
+
+          {opening.summary && (
+            <button
+              onClick={() => setShowOpeningDetails((s) => !s)}
+              className="text-[10px] font-bold text-amber-300 hover:underline shrink-0 cursor-pointer"
+            >
+              {showOpeningDetails ? 'Weniger' : 'Pläne & Infos'}
+            </button>
+          )}
+        </div>
+
+        {opening.bookMovesAtDeviation?.length > 0 && outMoveNum && (
+          <div className="text-[11px] text-stone-300">
+            <span className="text-stone-400">Buch-Alternativen bei Abweichung (Zug {outMoveNum}): </span>
+            <span className="font-mono font-bold text-amber-300">
+              {opening.bookMovesAtDeviation.join(', ')}
+            </span>
+          </div>
+        )}
+
+        {showOpeningDetails && (
+          <div className="p-2.5 rounded-lg bg-stone-900/90 border border-stone-800 space-y-1.5 text-[11px] text-stone-300">
+            {opening.summary && <p className="leading-relaxed">{opening.summary}</p>}
+            {opening.strategicGoals?.length > 0 && (
+              <ul className="space-y-1 text-emerald-200/90">
+                {opening.strategicGoals.slice(0, 3).map((g, i) => (
+                  <li key={i}>• {g}</li>
+                ))}
+              </ul>
+            )}
+            {opening.pawnStructure && (
+              <div className="text-stone-400 pt-1 border-t border-stone-800">
+                <strong className="text-stone-300">Struktur:</strong> {opening.pawnStructure}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {opening.drillPackId && onOpenOpeningPack && (
+            <button
+              onClick={() => onOpenOpeningPack(opening.drillPackId)}
+              className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-extrabold text-[11px] flex items-center gap-1 cursor-pointer transition"
+            >
+              <Target className="w-3.5 h-3.5" />
+              Eröffnung üben →
+            </button>
+          )}
+          {opening.openingMoves?.length > 0 && onOpenOpeningInTheory && (
+            <button
+              onClick={() => onOpenOpeningInTheory(opening.openingMoves)}
+              className="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-amber-800/40 text-amber-200 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+              {compact ? 'Theorie' : 'In Theorie-Tab öffnen'}
+            </button>
+          )}
+          {opening.openingMoves?.length >= 2 && onSaveOpeningAsDrill && (
+            <button
+              onClick={() => onSaveOpeningAsDrill(gameReview)}
+              className="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-sky-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition"
+              title="Speichert die Eröffnungszüge dieser Partie als eigenes Paket im Eröffnungs-Abfrage-Modus"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5" />
+              Als Drill speichern
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="salon-card rounded-2xl p-5 space-y-4">
       <div className="grid grid-cols-3 gap-1.5 border-b border-stone-800 pb-3">
         <button
           onClick={() => setPgnSubTab('blunders')}
-          className={`py-2 px-2 rounded-xl text-xs font-bold transition ${
+          className={`py-2 px-2 rounded-xl text-xs font-bold transition cursor-pointer ${
             pgnSubTab === 'blunders'
               ? 'bg-cyan-600 text-white shadow'
               : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
           }`}
         >
-          🔍 Import & Patzer ({blunderPuzzles.length})
+          🔍 Import &amp; Patzer ({blunderPuzzles.length})
         </button>
         <button
           onClick={() => setPgnSubTab('analysis')}
-          className={`py-2 px-2 rounded-xl text-xs font-bold transition ${
+          className={`py-2 px-2 rounded-xl text-xs font-bold transition cursor-pointer ${
             pgnSubTab === 'analysis'
               ? 'bg-emerald-600 text-white shadow'
               : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
@@ -80,7 +213,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
         </button>
         <button
           onClick={() => setPgnSubTab('studies')}
-          className={`py-2 px-2 rounded-xl text-xs font-bold transition ${
+          className={`py-2 px-2 rounded-xl text-xs font-bold transition cursor-pointer ${
             pgnSubTab === 'studies'
               ? 'bg-amber-500 text-stone-950 shadow'
               : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
@@ -103,7 +236,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                 <button
                   key={plat}
                   onClick={() => setFetchPlatform(plat)}
-                  className={`px-2.5 py-1 rounded-lg font-bold ${
+                  className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
                     fetchPlatform === plat
                       ? 'bg-amber-500 text-stone-950'
                       : 'bg-stone-800 text-stone-300'
@@ -123,7 +256,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
               <button
                 onClick={onFetchGames}
                 disabled={isFetchingGames}
-                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold"
+                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold cursor-pointer"
               >
                 {isFetchingGames ? 'Lädt…' : 'Partien laden'}
               </button>
@@ -139,7 +272,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                   <button
                     key={g.id}
                     onClick={() => onSelectFetchedGame(g)}
-                    className="p-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 flex items-center justify-between gap-2 text-left"
+                    className="p-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 flex items-center justify-between gap-2 text-left cursor-pointer"
                   >
                     <div className="truncate">
                       <span className="font-semibold text-stone-100">
@@ -176,7 +309,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                 <span className="text-stone-400">Farbe:</span>
                 <button
                   onClick={() => setScanSide('white')}
-                  className={`px-2 py-0.5 rounded font-bold ${
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
                     scanSide === 'white'
                       ? 'bg-stone-100 text-stone-950'
                       : 'bg-stone-800 text-stone-300'
@@ -186,7 +319,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                 </button>
                 <button
                   onClick={() => setScanSide('black')}
-                  className={`px-2 py-0.5 rounded font-bold ${
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
                     scanSide === 'black'
                       ? 'bg-stone-600 text-white'
                       : 'bg-stone-800 text-stone-300'
@@ -245,7 +378,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
               <button
                 onClick={onDeepScan}
                 disabled={Boolean(deepScanProgress)}
-                className="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <Cpu className="w-3.5 h-3.5" />
                 Mit Stockfish tief analysieren (Genau)
@@ -253,7 +386,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
               <button
                 onClick={onFastScan}
                 disabled={Boolean(deepScanProgress)}
-                className="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold flex items-center gap-1.5"
+                className="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5" />
                 Sofort-Scan (1s)
@@ -261,7 +394,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
             </div>
           </div>
 
-          {/* GAME REVIEW + EVAL-GRAPH */}
+          {/* GAME REVIEW + ERÖFFNUNG + EVAL-GRAPH */}
           {gameReview && (
             <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -275,6 +408,8 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                   {gameReview.isDeep ? 'Stockfish Deep-Scan' : 'Sofort-Scan'}
                 </span>
               </div>
+
+              {renderOpeningCard(false)}
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-2 rounded-xl bg-stone-900 border border-stone-700 flex items-center justify-between">
@@ -380,10 +515,11 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                 </div>
               )}
 
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center text-[11px]">
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 text-center text-[11px]">
                 {[
-                  { key: 'brilliant', label: '!! Brillant', color: 'text-teal-300' },
-                  { key: 'great', label: '! Großartig', color: 'text-sky-300' },
+                  { key: 'book', label: '📖 Buch', color: 'text-amber-300' },
+                  { key: 'brilliant', label: '!! Brill.', color: 'text-teal-300' },
+                  { key: 'great', label: '! Groß.', color: 'text-sky-300' },
                   { key: 'best', label: '★ Stark', color: 'text-emerald-400' },
                   { key: 'inaccuracy', label: '?! Fragw.', color: 'text-yellow-300' },
                   { key: 'mistake', label: '? Fehler', color: 'text-orange-400' },
@@ -404,7 +540,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
             </div>
           )}
 
-          {/* PARTIEN-ARCHIV (Letzte 15 analysierte Partien) */}
+          {/* PARTIEN-ARCHIV (Letzte 15 analysierte Partien inkl. Eröffnung) */}
           {gameArchive.length > 1 && (
             <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
               <div className="font-bold text-stone-300 flex items-center gap-1.5">
@@ -416,13 +552,21 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                   <button
                     key={arch.id}
                     onClick={() => onLoadArchivedReview(arch)}
-                    className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-[11px] ${
+                    className={`shrink-0 px-2.5 py-1.5 rounded-lg border text-left text-[11px] cursor-pointer ${
                       arch.id === gameReview?.id
                         ? 'bg-cyan-950/50 border-cyan-500 text-white font-bold'
-                        : 'bg-stone-900 border-stone-800 text-stone-400'
+                        : 'bg-stone-900 border-stone-800 text-stone-400 hover:border-stone-700'
                     }`}
                   >
-                    {arch.whiteName} vs. {arch.blackName} ({arch.whiteAccuracy}%)
+                    <div>
+                      {arch.whiteName} vs. {arch.blackName} ({arch.whiteAccuracy}%)
+                    </div>
+                    {arch.opening?.name && (
+                      <div className="text-[10px] text-amber-300/80 font-normal truncate max-w-[190px]">
+                        {arch.opening.eco ? `${arch.opening.eco} • ` : ''}
+                        {arch.opening.name}
+                      </div>
+                    )}
                   </button>
                 ))}
               </div>
@@ -444,13 +588,13 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                   >
                     <button
                       onClick={() => setSelectedBlunderId(bp.id)}
-                      className="text-left flex-1 font-semibold line-clamp-2"
+                      className="text-left flex-1 font-semibold line-clamp-2 cursor-pointer"
                     >
                       {bp.title}
                     </button>
                     <button
                       onClick={() => onDeleteBlunder(bp.id)}
-                      className="text-stone-500 hover:text-rose-400"
+                      className="text-stone-500 hover:text-rose-400 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -458,8 +602,21 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                 ))}
               </div>
               {currentBlunderPuzzle && (
-                <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 text-stone-200">
-                  {currentBlunderPuzzle.explanation}
+                <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 text-stone-200 flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex-1">{currentBlunderPuzzle.explanation}</span>
+                  {onSparFromCurrentPosition && (
+                    <button
+                      onClick={() =>
+                        onSparFromCurrentPosition(
+                          currentBlunderPuzzle.title || 'Patzer aus eigener Partie'
+                        )
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <Swords className="w-3.5 h-3.5" />
+                      Ab hier sparren
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -470,26 +627,36 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
           {!gameReview ? (
             <div className="p-6 rounded-xl bg-stone-950 border border-stone-800 text-center space-y-2 text-stone-400">
               <p>
-                Importiere oder scanne zuerst unter „Import & Patzer“ eine eigene Partie, um sie hier Zug für Zug durchzuverfolgen.
+                Importiere oder scanne zuerst unter „Import &amp; Patzer“ eine eigene Partie, um sie hier Zug für Zug inkl. Eröffnung &amp; Buchzügen durchzuverfolgen.
               </p>
               <button
                 onClick={() => setPgnSubTab('blunders')}
-                className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold"
+                className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold cursor-pointer"
               >
                 Zur Partie-Eingabe
               </button>
             </div>
           ) : (
             <>
+              {/* Eröffnungs-Banner direkt im Analysebrett */}
+              {renderOpeningCard(true)}
+
               <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-bold text-white">
-                    {gameReview.whiteName} vs. {gameReview.blackName}
+                  <div>
+                    <div className="font-bold text-white">
+                      {gameReview.whiteName} vs. {gameReview.blackName}
+                    </div>
+                    {activePoint?.openingLabel && (
+                      <div className="text-[11px] text-amber-300/90 mt-0.5">
+                        📖 Theorie-Stellung: {activePoint.openingLabel}
+                      </div>
+                    )}
                   </div>
                   {activeReviewPly > 0 &&
-                    gameReview.timeline[activeReviewPly] &&
+                    activePoint &&
                     (() => {
-                      const pt = gameReview.timeline[activeReviewPly];
+                      const pt = activePoint;
                       const meta =
                         MOVE_CLASS_META[pt.classification] ||
                         MOVE_CLASS_META.good;
@@ -510,11 +677,45 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                     })()}
                 </div>
 
+                {/* Bekannte Buch-Fortsetzungen ab dieser Stellung */}
+                {!isExploringAnalysis && activePoint?.bookMoves?.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-amber-950/30 border border-amber-800/40">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-amber-300">
+                        📖 Buchzüge hier:
+                      </span>
+                      {activePoint.bookMoves.map((san) => (
+                        <button
+                          key={san}
+                          onClick={() => onPlayBookContinuation && onPlayBookContinuation(san)}
+                          className="px-2 py-0.5 rounded bg-stone-900 hover:bg-amber-500/20 border border-amber-700/50 text-amber-200 font-mono font-bold text-[11px] cursor-pointer"
+                          title={`Buchzug ${san} auf dem Brett ausprobieren`}
+                        >
+                          {san}
+                        </button>
+                      ))}
+                    </div>
+                    {setShowBookArrows && (
+                      <button
+                        onClick={() => setShowBookArrows((s) => !s)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 cursor-pointer border ${
+                          showBookArrows
+                            ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                            : 'bg-stone-900 border-stone-700 text-stone-400'
+                        }`}
+                      >
+                        <Eye className="w-3 h-3" />
+                        Buch-Pfeile: {showBookArrows ? 'AN' : 'AUS'}
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => jumpToReviewPly(0)}
-                      className="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200"
+                      className="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer"
                     >
                       <ChevronsLeft className="w-4 h-4" />
                     </button>
@@ -522,7 +723,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                       onClick={() =>
                         jumpToReviewPly((activeReviewPly || 0) - 1)
                       }
-                      className="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200"
+                      className="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
@@ -534,7 +735,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                       onClick={() =>
                         jumpToReviewPly((activeReviewPly || 0) + 1)
                       }
-                      className="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white"
+                      className="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
@@ -542,27 +743,70 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                       onClick={() =>
                         jumpToReviewPly(gameReview.timeline.length - 1)
                       }
-                      className="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200"
+                      className="p-2 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer"
                     >
                       <ChevronsRight className="w-4 h-4" />
                     </button>
                   </div>
 
-                  {isExploringAnalysis && (
-                    <button
-                      onClick={() => jumpToReviewPly(activeReviewPly || 0)}
-                      className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold"
-                    >
-                      Zurück zur Partie
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {isExploringAnalysis && (
+                      <button
+                        onClick={() => jumpToReviewPly(activeReviewPly || 0)}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold cursor-pointer"
+                      >
+                        Zurück zur Partie
+                      </button>
+                    )}
+                    {onSparFromCurrentPosition && (
+                      <button
+                        onClick={() =>
+                          onSparFromCurrentPosition(
+                            `${gameReview.whiteName} vs. ${gameReview.blackName} (Zug ${
+                              activePoint?.moveNum || 1
+                            })`
+                          )
+                        }
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1 cursor-pointer"
+                        title="Aktuelle Stellung direkt gegen Stockfish im Sparring ausspielen"
+                      >
+                        <Swords className="w-3.5 h-3.5" />
+                        Ab hier sparren
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
+              {/* Offline-Prinzipien-Erklärung (wenn außerhalb des Buchs) */}
+              {analysisPrinciples && activeReviewPly > 0 && !activePoint?.isBook && (
+                <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-amber-300 flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5" />
+                      Stellungs-Diagnose
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-stone-900 border border-stone-700 text-cyan-300">
+                      {analysisPrinciples.verdictBadge}
+                    </span>
+                  </div>
+                  <ul className="space-y-1 text-[11px] text-stone-300 leading-relaxed">
+                    {analysisPrinciples.strategicInsights.slice(0, 2).map((tip, i) => (
+                      <li key={i}>• {tip}</li>
+                    ))}
+                    {analysisPrinciples.tacticalWarnings.slice(0, 1).map((w, i) => (
+                      <li key={`w-${i}`} className="text-amber-200 flex items-start gap-1">
+                        <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5 text-amber-400" />
+                        <span>{w}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
                 <div className="text-[11px] text-stone-400">
-                  Komplette Partie ({gameReview.timeline.length - 1} Halbzüge) •
-                  Pfeiltasten ← / → oder direkt auf dem Brett ziehen
+                  Komplette Partie ({gameReview.timeline.length - 1} Halbzüge) • 📖 = Buchzug • Pfeiltasten ← / →
                 </div>
                 <div className="max-h-72 overflow-y-auto">
                   <div className="flex flex-wrap gap-1.5">
@@ -573,6 +817,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                       const isAct =
                         activeReviewPly === pt.ply && !isExploringAnalysis;
                       const showSym = [
+                        'book',
                         'brilliant',
                         'great',
                         'inaccuracy',
@@ -583,7 +828,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                         <button
                           key={pt.ply}
                           onClick={() => jumpToReviewPly(pt.ply)}
-                          className={`px-2 py-1 rounded-lg font-mono text-xs border transition flex items-center gap-1 ${
+                          className={`px-2 py-1 rounded-lg font-mono text-xs border transition flex items-center gap-1 cursor-pointer ${
                             isAct
                               ? 'bg-emerald-600 border-emerald-400 text-white font-bold shadow'
                               : showSym
@@ -613,7 +858,7 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
         <div className="space-y-3 text-xs">
           <button
             onClick={() => setShowPgnModal(true)}
-            className="px-3 py-2 rounded-xl bg-amber-500 text-stone-950 font-bold flex items-center gap-1.5"
+            className="px-3 py-2 rounded-xl bg-amber-500 text-stone-950 font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Upload className="w-4 h-4" />+ Lichess-Studie (.pgn) importieren
           </button>
@@ -630,13 +875,13 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                 >
                   <button
                     onClick={() => setSelectedPgnId(l.id)}
-                    className="text-left flex-1 font-semibold"
+                    className="text-left flex-1 font-semibold cursor-pointer"
                   >
                     {l.title}
                   </button>
                   <button
                     onClick={() => onDeletePgnLesson(l.id)}
-                    className="text-stone-500 hover:text-rose-400"
+                    className="text-stone-500 hover:text-rose-400 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

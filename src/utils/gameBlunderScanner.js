@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js';
 import { runFallbackEngine } from '../engine/offlineEngine';
+import { detectOpeningForGame } from './openingBookMatcher';
 
 export const MOVE_CLASS_META = {
   brilliant: {
@@ -82,6 +83,7 @@ function detectGamePhase(fen, moveNum) {
 function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, isDeep) {
   const userColor = userSide === 'black' ? 'b' : 'w';
   const replay = new Chess();
+  const bookInfo = detectOpeningForGame(history, headers);
 
   const timeline = [
     {
@@ -96,13 +98,16 @@ function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, use
       fenBefore: replay.fen(),
       drop: 0,
       gain: 0,
-      classification: 'book'
+      classification: 'book',
+      isBook: true,
+      openingLabel: 'Ausgangsstellung',
+      bookMoves: bookInfo.plyMeta[0]?.bookMoves || []
     }
   ];
 
   const counts = {
-    w: { brilliant: 0, great: 0, best: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 },
-    b: { brilliant: 0, great: 0, best: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 }
+    w: { book: 0, brilliant: 0, great: 0, best: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 },
+    b: { book: 0, brilliant: 0, great: 0, best: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 }
   };
   const phaseBlunders = { opening: 0, midgame: 0, endgame: 0 };
   const accPoints = { w: [], b: [] };
@@ -124,10 +129,12 @@ function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, use
     const drop = Math.max(0, evalBeforeMover - evalAfterMover);
     const gain = Math.max(0, evalAfterMover - evalBeforeMover);
 
+    const plyMeta = bookInfo.plyMeta[i + 1] || {};
+    const isBookPly = bookInfo.bookPlies.has(i + 1);
     let classification = 'best';
-    if (i < 4) {
+    if (isBookPly) {
       classification = 'book';
-      counts[moverColor].best++;
+      counts[moverColor].book++;
       accPoints[moverColor].push(100);
     } else if (drop >= 2.0) {
       classification = 'blunder';
@@ -182,7 +189,10 @@ function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, use
       drop: Number(drop.toFixed(1)),
       gain: Number(gain.toFixed(1)),
       bestMove: bestMovesBefore[i] || null,
-      classification
+      classification,
+      isBook: isBookPly,
+      openingLabel: plyMeta.openingLabel || null,
+      bookMoves: plyMeta.bookMoves || []
     });
 
     if (moverColor === userColor && i >= 6 && drop >= 1.2) {
@@ -220,6 +230,7 @@ function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, use
     result: headers.Result || '*',
     whiteAccuracy: calcAcc(accPoints.w),
     blackAccuracy: calcAcc(accPoints.b),
+    opening: bookInfo.opening,
     counts,
     phaseBlunders,
     timeline,
@@ -350,4 +361,51 @@ export async function analyzeOwnGameDeep(pgnText, userSide = 'white', stockfishM
   }
 
   return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, true);
+}
+
+// Ergänzt ältere gespeicherte Game-Reviews aus dem Archiv nachträglich um echte Buchzüge & Eröffnungsnamen
+export function enrichLegacyGameReview(report) {
+  if (!report || !Array.isArray(report.timeline) || report.timeline.length <= 1) {
+    return report;
+  }
+  if (report.opening && report.opening.name && report.timeline[1]?.bookMoves !== undefined) {
+    return report;
+  }
+  const replay = new Chess();
+  const history = [];
+  for (let i = 1; i < report.timeline.length; i++) {
+    const san = report.timeline[i]?.san;
+    if (!san) break;
+    try {
+      const mv = replay.move(san);
+      if (!mv) break;
+      history.push(mv);
+    } catch {
+      break;
+    }
+  }
+  if (history.length === 0) return report;
+  const bookInfo = detectOpeningForGame(history, {});
+  const nextTimeline = report.timeline.map((pt, idx) => {
+    const meta = bookInfo.plyMeta[idx] || {};
+    const isBook = idx === 0 ? true : bookInfo.bookPlies.has(idx);
+    return {
+      ...pt,
+      isBook,
+      classification: idx > 0 && isBook ? 'book' : pt.classification,
+      openingLabel: meta.openingLabel || pt.openingLabel || null,
+      bookMoves: meta.bookMoves || []
+    };
+  });
+  const bookW = nextTimeline.filter((pt) => pt.ply > 0 && pt.color === 'w' && pt.isBook).length;
+  const bookB = nextTimeline.filter((pt) => pt.ply > 0 && pt.color === 'b' && pt.isBook).length;
+  return {
+    ...report,
+    opening: bookInfo.opening,
+    counts: {
+      w: { ...(report.counts?.w || {}), book: bookW },
+      b: { ...(report.counts?.b || {}), book: bookB }
+    },
+    timeline: nextTimeline
+  };
 }
