@@ -142,7 +142,7 @@ export const STRATEGY_QUIZZES = [
     title: 'Französische Kette: Zentrum stabilisieren',
     rating: '1600–1900 Elo',
     side: 'white',
-    fen: 'r1bqk2r/pp1nbppp/2p1pn2/3pP3/3P4/2N2N2/PPP1BPPP/R1BQ1RK1 w kq - 2 8',
+    fen: 'r1bqk2r/pp1nb1pp/2p1pp2/3pP3/3P4/2N2N2/PPP1BPPP/R1BQ1RK1 w kq - 0 9',
     question:
       'Schwarz bereitet ...c5 vor, um deine Bauernkette anzugreifen. Wie überdeckst du dein Schlüsselfeld e5 am elegantesten?',
     options: [
@@ -447,7 +447,7 @@ export const STRATEGY_QUIZZES = [
     title: 'Angriffs-Checkliste: Funktioniert das Greek Gift (Lxh7+)?',
     rating: '1500–1850 Elo',
     side: 'white',
-    fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2PB1N2/PP3PPP/R1BQ1RK1 w - - 0 9',
+    fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/3B1N2/PPPN1PPP/R1BQ1RK1 w - - 0 9',
     question:
       'Dein Bauer auf e5 verhindert ...Sf6, dein Springer kann nach g5 und die Dame nach h5. Was spielst du?',
     options: [
@@ -742,7 +742,7 @@ export const STRATEGY_QUIZZES = [
     title: 'Schwarz gegen den Isolani: Wie stoppst du d4-d5?',
     rating: '1500–1800 Elo',
     side: 'black',
-    fen: 'r1bq1rk1/pp2bppp/2n1pn2/8/3P4/2NB1N2/PP2QPPP/R1B2RK1 b - - 2 11',
+    fen: 'r1bq1rk1/pp2bppp/2n1pn2/8/3P4/2NB1N2/PP2QPPP/R1BR2K1 b - - 2 11',
     question:
       'Weiß hat einen isolierten Bauern auf d4 und droht mit d4-d5 anzugreifen. Wie bekämpfst du einen Isolani nach Lehrbuch?',
     options: [
@@ -828,7 +828,7 @@ export const STRATEGY_QUIZZES = [
     title: 'Schwarz im Sizilianer: Das berühmte Qualitätsopfer ...Txc3!',
     rating: '1850–2100 Elo',
     side: 'black',
-    fen: '1brq1rk1/1p2ppbp/p2p1np1/8/3NP3/2N1BP2/PPPQ2PP/2KR1B1R b - - 2 12',
+    fen: '2rq1rk1/pp1nppbp/3p1np1/8/3NP3/2N1BP2/PPPQ2PP/2KR1B1R b - - 2 12',
     question:
       'Weiß hat lang rochiert und will am Königsflügel mattsetzen. Wie zerstörst du die weiße Königsstellung mit einem positionellen Opfer?',
     options: [
@@ -912,7 +912,7 @@ export const STRATEGY_QUIZZES = [
     title: 'Schwarz: Den unsterblichen Vorposten d3 erobern',
     rating: '1850–2100 Elo',
     side: 'black',
-    fen: 'r1bq1rk1/pp3ppp/3p1n2/2b1p3/1nP5/2N1P3/PP1QBPPP/R1B2RK1 b - - 2 11',
+    fen: 'r2q1rk1/pp3ppp/3pbn2/2b1p3/1nP5/2N1P3/PP1QBPPP/R1B2RK1 b - - 2 11',
     question:
       'Weiß hat das Feld d3 geschwächt. Wie lähmst du die gesamte weiße Stellung mit einem einzigen Springerzug?',
     options: [
@@ -941,7 +941,7 @@ export const STRATEGY_QUIZZES = [
           'Erlaubt Weiß a3 und vertreibt deinen aktiven Springer b4!'
       }
     ],
-    acceptedMoves: ['Nd3', 'Bf5'],
+    acceptedMoves: ['Nd3'],
     bestMove: 'Nd3',
     afterMoveNote:
       'Meisterhaft! Ein Springer tief im gegnerischen Lager auf der 3. Reihe ist Gold wert.'
@@ -994,39 +994,37 @@ export const STRATEGY_QUIZZES = [
     title: 'Doppelte Türme auf der 7. Reihe („Blind Pigs“)',
     rating: '1700–1950 Elo',
     side: 'white',
-    fen: '2r3k1/1p3ppp/p3p3/8/8/4P3/PP3PPP/2R1R1K1 w - - 0 22',
+    fen: '1r4k1/1pR2pp1/p3p2p/8/8/4P3/PP3PPP/3R2K1 w - - 0 22',
     question:
-      'Die c-Linie ist offen, aber Schwarz hat seinen Turm auf c8. Wie übernimmst du die Linie und die 7. Reihe?',
+      'Dein Turm auf c7 lähmt Schwarz bereits. Wie machst du den Druck auf f7 und die 7. Reihe sofort vernichtend?',
     options: [
       {
         id: 'a',
-        squares: ['c1', 'c8', 'e1'],
-        text: 'Txc8! Txc8 (wenn gedeckt) – hier hängt c8 sogar oder führt mit Tc1-c7 zum entscheidenden Einbruch!',
+        squares: ['d1', 'd7', 'f7'],
+        text: 'Sofort Tdd7! – verdoppelt beide Türme auf der 7. Reihe („Blind Pigs“) mit vernichtendem Angriff auf f7!',
         correct: true,
         feedback:
-          'Genau! Auf c8 steht der Turm sogar ungedeckt – immer zuerst hängende Figuren & Linienkontrolle prüfen! Spiele Txc8!'
+          'Lehrbuch-Technik! Zwei Türme auf der 7. Reihe fressen den gesamten gegnerischen Bauernwall ab. Spiele Tdd7!'
       },
       {
         id: 'b',
-        squares: ['e1', 'd1'],
-        text: 'Mit Ted1 die d-Linie besetzen.',
+        squares: ['c7', 'b7'],
+        text: 'Sofort Txb7 schlagen.',
         correct: false,
         feedback:
-          'Übersieht den sofortigen Gewinn der c-Linie bzw. des Turms c8!'
+          'Nach Txb7? Txb7 verlierst du schlicht deinen ganzen Turm!'
       },
       {
         id: 'c',
         squares: ['g1', 'f1'],
-        text: 'Ruhig Kf1 ziehen.',
+        text: 'Ruhig Kf1 ziehen und abwarten.',
         correct: false,
         feedback:
-          'Schenkt Schwarz Zeit, sich zu konsolidieren.'
+          'Zu langsam – erlaubt Schwarz mit ...Tb8-f8 oder ...b5 Gegenspiel.'
       }
     ],
-    acceptedMoves: ['Rxc8+'],
-    bestMove: 'Rxc8+',
-    afterMoveNote:
-      'Augen auf! Selbst in strategischen Stellungen immer zuerst taktische Schachs und Schlagzüge prüfen.'
+    acceptedMoves: ['Rdd7'],
+    bestMove: 'Rdd7'
   },
   {
     id: 'q-white-bad-bishop-endgame',

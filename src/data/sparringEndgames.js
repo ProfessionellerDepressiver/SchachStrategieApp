@@ -134,7 +134,7 @@ export const SPARRING_ENDGAMES = [
     goalType: 'win',
     targetMoves: 14,
     side: 'white',
-    fen: '3r2k1/p4ppp/2p5/8/8/2P2P2/P4P1P/1R4K1 w - - 0 26',
+    fen: '3r2k1/p4ppp/8/8/8/2P2P2/P4P1P/1R4K1 w - - 0 26',
     hintMove: 'Rb7',
     blunderThreshold: 1.8,
     concept:
@@ -166,7 +166,7 @@ export const SPARRING_ENDGAMES = [
     goalType: 'draw',
     targetMoves: 10,
     side: 'black',
-    fen: '4k3/R7/r7/4K3/4P3/8/8/8 b - - 0 1',
+    fen: '4k3/8/r7/4K3/4P3/8/8/R7 b - - 0 1',
     hintMove: 'Rb6',
     blunderThreshold: 1.8,
     concept:
@@ -181,7 +181,7 @@ export const SPARRING_ENDGAMES = [
     goalType: 'draw',
     targetMoves: 10,
     side: 'black',
-    fen: '8/8/8/8/Q7/4K3/2p5/1k6 b - - 0 1',
+    fen: '8/8/8/8/2Q5/4K3/2p5/1k6 b - - 0 1',
     hintMove: 'Kb2',
     blunderThreshold: 2.0,
     concept:
@@ -196,7 +196,7 @@ export const SPARRING_ENDGAMES = [
     goalType: 'draw',
     targetMoves: 10,
     side: 'black',
-    fen: '6k1/pp3pp1/7p/4b3/2B1P3/3P2P1/PP3P1P/6K1 b - - 0 30',
+    fen: '6k1/pp3pp1/7p/4b3/2B1P3/1P1P2P1/P4P1P/6K1 b - - 0 30',
     hintMove: 'Bd4',
     blunderThreshold: 1.8,
     concept:

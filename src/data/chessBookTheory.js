@@ -262,7 +262,7 @@ export const CHESS_BOOK_CHAPTERS = [
         body: 'Dieses Muster entscheidet unzählige Partien bis über 2000 Elo. Prüfe einfach 3 Bedingungen: (1) Dein Bauer auf e5 verhindert ...Sf6, (2) dein Springer kann nach g5 springen, (3) deine Dame kann nach h5 ziehen. Sind alle 3 erfüllt, schlägt Lxh7+! fast immer vernichtend ein.',
         diagram: {
           title: 'Muster-Diagramm: Das Greek Gift Lxh7+!',
-          fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2PB1N2/PP3PPP/R1BQ1RK1 w - - 0 9',
+          fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/3B1N2/PPPN1PPP/R1BQ1RK1 w - - 0 9',
           moves: ['Bxh7+', 'Kxh7', 'Ng5+', 'Kg8', 'Qh5', 'Re8', 'Qxf7+', 'Kh8', 'Qh5+', 'Kg8', 'Qh7+'],
           moveNotes: ["Lxh7+!! Alle 3 Bedingungen erfüllt: e5 steht, kein Sf6, Sg5+ & Dh5 bereit!", "Schwarz nimmt das Opfer an.", "Sg5+! bringt den zweiten Angreifer mit Tempo ins Spiel.", "Der König muss zurück nach g8.", "Dh5! droht unaufhaltsames Matt auf h7.", "Schwarz schafft dem König ein Fluchtfeld auf f8.", "Dxf7+! räumt f7 mit Schach ab und zerstört jede Verteidigung.", "Der König muss in die Ecke.", "Dh5+ erzwingt die Wiederholung oder Mattnetz.", "Kg8 ist erzwungen.", "Dh7+! – der schwarze König ist hoffnungslos verloren."],
           caption:
@@ -278,9 +278,9 @@ export const CHESS_BOOK_CHAPTERS = [
     ],
     mistakeDiagram: {
       title: "1500er-Fehler: Zögern mit De2? lässt Schwarz entkommen",
-      fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2PB1N2/PP3PPP/R1BQ1RK1 w - - 0 9',
-      moves: ['Qe2', 'Re8', 'Bd2', 'Nf8'],
-      caption: "Verpasst Weiß das sofortige Lxh7+!, deckt Schwarz mit ...Te8 und ...Sf8 den Punkt h7 ab – die einmalige Chance ist vorbei."
+      fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/3B1N2/PPPN1PPP/R1BQ1RK1 w - - 0 9',
+      moves: ['Qe2', 'Re8', 'c3', 'Bf8'],
+      caption: "Verpasst Weiß das sofortige Lxh7+!, deckt Schwarz mit ...Te8 und ...Lf8 den Punkt h7 ab – die einmalige Chance ist vorbei."
     },
     practiceLinks: {
       quizCategory: "Manöver & Opfer",
