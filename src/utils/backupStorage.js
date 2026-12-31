@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import { markBackupExportedNow } from './trainingHistory';
 
 export const STRATEGY_BACKUP_KEYS = [
   'schach_v4_sparring_done',
@@ -9,7 +10,12 @@ export const STRATEGY_BACKUP_KEYS = [
   'schach_v4_blunder_puzzles',
   'schach_v4_game_review',
   'schach_v4_game_archive',
-  'schach_v4_board_theme'
+  'schach_v4_board_theme',
+  'schach_v4_activity_log',
+  'schach_v4_book_notes',
+  'schach_v4_survival_best',
+  'schach_v4_coord_best',
+  'schach_v4_last_backup_at'
 ];
 
 export const OPENINGS_BACKUP_KEYS = [
@@ -61,6 +67,7 @@ export function downloadBackupFile() {
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  markBackupExportedNow();
   return payload.keyCount;
 }
 

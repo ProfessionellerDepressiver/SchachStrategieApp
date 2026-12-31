@@ -17,9 +17,11 @@ import {
   Activity,
   AlertTriangle,
   Target,
-  Eye
+  Eye,
+  Clock,
+  Layers
 } from 'lucide-react';
-import { MOVE_CLASS_META } from '../utils/gameBlunderScanner';
+import { MOVE_CLASS_META, formatClockSec } from '../utils/gameBlunderScanner';
 
 const OwnGamesPanel = memo(function OwnGamesPanel({
   pgnSubTab,
@@ -34,6 +36,8 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
   fetchError,
   onFetchGames,
   onSelectFetchedGame,
+  onBatchScanFetchedGames,
+  batchScanProgress,
   // PGN & Scan
   scanSide,
   setScanSide,
@@ -80,6 +84,15 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
   setShowPgnModal
 }) {
   const [showOpeningDetails, setShowOpeningDetails] = useState(false);
+  const [archiveSearch, setArchiveSearch] = useState('');
+  const [onlyDueBlunders, setOnlyDueBlunders] = useState(false);
+  const visibleArchive = gameArchive.filter((a) => {
+    const q = archiveSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${a.whiteName} ${a.blackName} ${a.opening?.name || ''} ${a.opening?.eco || ''}`.toLowerCase().includes(q);
+  });
+  const nowMs = Date.now();
+  const visibleBlunders = onlyDueBlunders ? blunderPuzzles.filter((bp) => !bp.nextDue || bp.nextDue <= nowMs) : blunderPuzzles;
 
   const opening = gameReview?.opening || null;
   const activePoint =
@@ -273,6 +286,14 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                 {fetchError}
               </div>
             )}
+            {fetchedGames.length > 1 && onBatchScanFetchedGames && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button onClick={() => onBatchScanFetchedGames(fetchedGames.slice(0, 5))} disabled={Boolean(batchScanProgress) || Boolean(deepScanProgress)} className="px-3 py-1.5 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/35 border border-cyan-500/50 text-cyan-200 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                  <Layers className="w-3.5 h-3.5" />
+                  {batchScanProgress ? `Batch-Analyse: ${batchScanProgress.current}/${batchScanProgress.total} Partien…` : `Letzte ${Math.min(5, fetchedGames.length)} Partien am Stück analysieren`}
+                </button>
+              </div>
+            )}
             {fetchedGames.length > 0 && (
               <div className="grid grid-cols-1 gap-1.5 max-h-40 overflow-y-auto pt-1">
                 {fetchedGames.map((g) => (
@@ -418,6 +439,13 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
 
               {renderOpeningCard(false)}
 
+              {gameReview.clockStats?.hasClockData && (
+                <div className="p-2.5 rounded-xl bg-stone-900/90 border border-stone-700 text-[11px] text-stone-200 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-amber-300 flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> Zeitnot- &amp; Tempo-Diagnose:</span>
+                  <span>{gameReview.clockStats.timeTroubleErrors} von {gameReview.clockStats.totalUserErrors} Fehlern unter 1 Min. • {gameReview.clockStats.rushErrors} zu schnell (&le; 5s)</span>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-2 rounded-xl bg-stone-900 border border-stone-700 flex items-center justify-between">
                   <span className="text-stone-300 font-semibold truncate">
@@ -550,12 +578,16 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
           {/* PARTIEN-ARCHIV (Letzte 15 analysierte Partien inkl. Eröffnung) */}
           {gameArchive.length > 1 && (
             <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
-              <div className="font-bold text-stone-300 flex items-center gap-1.5">
-                <History className="w-3.5 h-3.5 text-amber-400" />
-                Partien-Archiv ({gameArchive.length})
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-stone-300 flex items-center gap-1.5">
+                  <History className="w-3.5 h-3.5 text-amber-400" /> Partien-Archiv ({visibleArchive.length}/{gameArchive.length})
+                </div>
+                {gameArchive.length >= 4 && (
+                  <input type="text" value={archiveSearch} onChange={(e) => setArchiveSearch(e.target.value)} placeholder="Gegner / Eröffnung filtern..." className="rounded-lg bg-stone-900 border border-stone-700 px-2 py-0.5 text-[11px] text-stone-100 w-44" />
+                )}
               </div>
               <div className="flex gap-1.5 overflow-x-auto pb-1">
-                {gameArchive.map((arch) => (
+                {visibleArchive.map((arch) => (
                   <button
                     key={arch.id}
                     onClick={() => onLoadArchivedReview(arch)}
@@ -580,11 +612,17 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
             </div>
           )}
 
-          {/* PATZER-AUFGABEN */}
+          {/* PATZER-AUFGABEN (mit SRS-Fälligkeitsfilter) */}
           {blunderPuzzles.length > 0 && (
             <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-cyan-300 text-[11px]">Eigene Patzer-Aufgaben (SRS: {visibleBlunders.length}/{blunderPuzzles.length})</span>
+                <button onClick={() => setOnlyDueBlunders((d) => !d)} className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border cursor-pointer ${onlyDueBlunders ? 'bg-emerald-600 border-emerald-400 text-white' : 'bg-stone-900 border-stone-700 text-stone-400'}`}>
+                  {onlyDueBlunders ? 'Filter: Nur fällige' : 'Alle anzeigen'}
+                </button>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto">
-                {blunderPuzzles.map((bp) => (
+                {visibleBlunders.map((bp) => (
                   <div
                     key={bp.id}
                     className={`p-2.5 rounded-xl border flex items-start justify-between gap-2 ${
@@ -735,8 +773,13 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
               <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="font-bold text-white">
-                      {gameReview.whiteName} vs. {gameReview.blackName}
+                    <div className="font-bold text-white flex flex-wrap items-center gap-2">
+                      <span>{gameReview.whiteName} vs. {gameReview.blackName}</span>
+                      {activePoint?.clockSec !== null && activePoint?.clockSec !== undefined && (
+                        <span className="px-2 py-0.5 rounded bg-stone-900 border border-stone-700 text-[10px] font-mono text-amber-300 inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" /> {formatClockSec(activePoint.clockSec)}{activePoint.timeSpentSec !== null && activePoint.timeSpentSec !== undefined ? ` (-${activePoint.timeSpentSec}s)` : ''}
+                        </span>
+                      )}
                     </div>
                     {activePoint?.openingLabel && (
                       <div className="text-[11px] text-amber-300/90 mt-0.5">

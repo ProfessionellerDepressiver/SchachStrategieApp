@@ -11,7 +11,10 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronUp,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Eye,
+  Brain,
+  Play
 } from 'lucide-react';
 
 const QuizPanel = memo(function QuizPanel({
@@ -36,7 +39,20 @@ const QuizPanel = memo(function QuizPanel({
   chosenOptionId,
   handleQuizOptionClick,
   setShowQuizHint,
-  onOpenOpeningPack
+  onOpenOpeningPack,
+  quizSubMode,
+  setQuizSubMode,
+  candidateMode,
+  setCandidateMode,
+  candidateSquares,
+  onClearCandidates,
+  vizDrills,
+  vizIndex,
+  setVizIndex,
+  vizAnswered,
+  onVizAnswer,
+  onPlayVizSequence,
+  onStartMiniWoodpecker
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const srsInfo = quizSrs[currentQuiz.id];
@@ -68,8 +84,72 @@ const QuizPanel = memo(function QuizPanel({
     if (prev) setSelectedQuizId(prev.id);
   };
 
+  const currentViz = vizDrills && vizDrills.length > 0 ? vizDrills[vizIndex % vizDrills.length] : null;
+
   return (
     <div className="salon-card rounded-2xl p-4 sm:p-5 space-y-3.5 text-xs">
+      {setQuizSubMode && (
+        <div className="grid grid-cols-2 gap-1.5 border-b border-stone-800 pb-3">
+          <button onClick={() => setQuizSubMode('plan')} className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${quizSubMode !== 'viz' ? 'bg-amber-500 text-stone-950 shadow' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'}`}>
+            <Brain className="w-3.5 h-3.5" /> Plan-Quiz &amp; Woodpecker ({totalQuizCount})
+          </button>
+          <button onClick={() => setQuizSubMode('viz')} className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${quizSubMode === 'viz' ? 'bg-indigo-600 text-white shadow' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'}`}>
+            <Eye className="w-3.5 h-3.5" /> Kopf-Rechnen ({vizDrills?.length || 0})
+          </button>
+        </div>
+      )}
+
+      {quizSubMode === 'viz' && currentViz ? (
+        <div className="space-y-4">
+          <div className="p-4 rounded-xl bg-stone-950 border border-indigo-500/40 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold">
+                Kopf-Rechnen #{(vizIndex % vizDrills.length) + 1} / {vizDrills.length} • {currentViz.rating}
+              </span>
+              <div className="flex items-center gap-1">
+                <button onClick={() => setVizIndex((i) => (i - 1 + vizDrills.length) % vizDrills.length)} className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer"><ChevronLeft className="w-4 h-4" /></button>
+                <button onClick={() => setVizIndex((i) => (i + 1) % vizDrills.length)} className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer"><ChevronRight className="w-4 h-4" /></button>
+              </div>
+            </div>
+            <div className="text-sm font-extrabold text-white">{currentViz.title}</div>
+            <div className="p-3 rounded-xl bg-indigo-950/50 border border-indigo-500/45 space-y-1">
+              <div className="text-[11px] text-indigo-300 font-bold uppercase tracking-wider">Berechne diese Zugfolge im Kopf (ohne Figuren zu ziehen):</div>
+              <div className="font-mono text-sm sm:text-base font-extrabold text-amber-300">{currentViz.sequenceLabel}</div>
+            </div>
+            <p className="text-sm font-bold text-stone-100">{currentViz.question}</p>
+            <div className="space-y-2">
+              {currentViz.options.map((opt) => {
+                const picked = vizAnswered === opt.id;
+                let cls = 'bg-stone-900 border-stone-700 hover:border-indigo-400 text-stone-100';
+                if (vizAnswered) {
+                  cls = opt.correct ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200' : picked ? 'bg-rose-950/60 border-rose-500 text-rose-200' : 'bg-stone-900/60 border-stone-800 text-stone-400';
+                }
+                return (
+                  <button key={opt.id} disabled={Boolean(vizAnswered)} onClick={() => onVizAnswer && onVizAnswer(opt)} className={`w-full text-left p-3 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer disabled:cursor-default transition ${cls}`}>
+                    <strong className="uppercase mr-1.5">{opt.id})</strong>{opt.text}
+                  </button>
+                );
+              })}
+            </div>
+            {vizAnswered && (
+              <div className="p-3 rounded-xl bg-stone-900 border border-stone-700 space-y-2.5">
+                <p className="text-xs sm:text-sm text-stone-200 leading-relaxed">{currentViz.explanation}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {onPlayVizSequence && (
+                    <button onClick={() => onPlayVizSequence(currentViz)} className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold flex items-center gap-1.5 cursor-pointer">
+                      <Play className="w-3.5 h-3.5" /> Endstellung auf Brett zeigen
+                    </button>
+                  )}
+                  <button onClick={() => setVizIndex((i) => (i + 1) % vizDrills.length)} className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold cursor-pointer">
+                    Nächste Visualisierung →
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+      <>
       {/* Kompakte Kopfzeile: Woodpecker + Streak + Vor/Zurück */}
       <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/35 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -90,10 +170,13 @@ const QuizPanel = memo(function QuizPanel({
           <span className="px-2 py-1 rounded-lg bg-stone-900 border border-stone-800 font-bold text-amber-300 flex items-center gap-1">
             <Flame className="w-3.5 h-3.5" /> {quizStreak}
           </span>
+          {onStartMiniWoodpecker && (
+            <button onClick={onStartMiniWoodpecker} className="px-2 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-600/50 text-rose-200 font-bold cursor-pointer">
+              Fehler-Fokus
+            </button>
+          )}
           <button
-            onClick={() =>
-              startWoodpeckerCycle(woodpecker.solvedIds.length >= totalQuizCount)
-            }
+            onClick={() => startWoodpeckerCycle(woodpecker.solvedIds.length >= totalQuizCount)}
             className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold cursor-pointer"
           >
             {woodpecker.active
@@ -158,10 +241,27 @@ const QuizPanel = memo(function QuizPanel({
           </div>
         </div>
 
-        <p className="text-sm sm:text-[15px] font-bold text-white leading-snug">
-          {currentQuiz.question}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm sm:text-[15px] font-bold text-white leading-snug flex-1">{currentQuiz.question}</p>
+          {setCandidateMode && quizPhase === 'plan' && (
+            <button onClick={() => setCandidateMode((c) => !c)} className={`px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer shrink-0 ${candidateMode ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-stone-900 border-stone-700 text-stone-400 hover:text-stone-200'}`}>
+              {candidateMode ? 'Kandidaten-Pflicht: AN' : 'Kandidaten-Modus'}
+            </button>
+          )}
+        </div>
 
+        {candidateMode && quizPhase === 'plan' && (candidateSquares?.length || 0) < 2 ? (
+          <div className="p-3.5 rounded-xl bg-indigo-950/45 border border-indigo-500/50 text-indigo-100 space-y-2">
+            <div className="font-bold text-indigo-300">Kotow-Kandidaten-Check ({candidateSquares?.length || 0} / 2 markiert)</div>
+            <p className="text-xs text-indigo-200/90">Tippe zuerst <strong>2 Zielfelder</strong> auf dem Schachbrett an – danach werden die A/B/C-Pläne freigeschaltet!</p>
+            {candidateSquares?.length > 0 && (
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-amber-300">Markiert: {candidateSquares.join(', ')}</span>
+                <button onClick={onClearCandidates} className="text-[11px] text-stone-400 hover:text-white underline cursor-pointer">Zurücksetzen</button>
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="space-y-2">
           {currentQuiz.options.map((opt) => {
             const isPicked = chosenOptionId === opt.id;
@@ -214,6 +314,7 @@ const QuizPanel = memo(function QuizPanel({
             );
           })}
         </div>
+        )}
 
         {quizPhase === 'move' && (
           <div className="flex items-center justify-between pt-2 border-t border-stone-800">
@@ -351,6 +452,8 @@ const QuizPanel = memo(function QuizPanel({
           </div>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 });

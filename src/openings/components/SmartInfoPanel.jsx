@@ -1,5 +1,6 @@
-import React, { useState, memo } from 'react';
-import { BookOpen, GitBranch, Crosshair, Trophy, ChevronRight, ChevronLeft, AlertTriangle, CheckCircle2, Info, Award, Palette, Cpu, Activity, Zap } from 'lucide-react';
+import React, { useState, useEffect, memo } from 'react';
+import { queryLichessExplorer } from '../../utils/lichessExplorer';
+import { BookOpen, GitBranch, Crosshair, Trophy, ChevronRight, ChevronLeft, AlertTriangle, CheckCircle2, Info, Award, Palette, Cpu, Activity, Zap, Globe, ChevronDown, ChevronUp } from 'lucide-react';
 import { MASTER_GAMES_DB } from '../data/theoryData';
 import { THEORY_ARROW_COLORS } from '../utils/audioAndFen';
 import { getReputationBadgeStyle, formatEngineEval } from '../utils/uiHelpers';
@@ -39,6 +40,21 @@ const SmartInfoPanel = memo(({
   principleAnalysis
 }) => {
   const [activeTab, setActiveTab] = useState('explanation');
+  const [explorerOpen, setExplorerOpen] = useState(false);
+  const [explorerDb, setExplorerDb] = useState('masters');
+  const [explorerData, setExplorerData] = useState(null);
+  const [explorerLoading, setExplorerLoading] = useState(false);
+
+  useEffect(() => {
+    if (!explorerOpen || isOffline) return undefined;
+    const ctrl = new AbortController();
+    let active = true;
+    setExplorerLoading(true);
+    queryLichessExplorer(fen, explorerDb, ctrl.signal).then((res) => {
+      if (active) { setExplorerData(res); setExplorerLoading(false); }
+    });
+    return () => { active = false; ctrl.abort(); };
+  }, [explorerOpen, explorerDb, fen, isOffline]);
 
   const data = currentNode?.encyclopediaData;
   const availableMoves = Object.keys(currentNode?.children || {});
@@ -505,6 +521,65 @@ const SmartInfoPanel = memo(({
           </div>
         )}
       </div>
+
+      {/* Optionaler Lichess Opening Explorer (nur online, einklappbar, verändert Layout nicht) */}
+      {!isOffline && !activeMasterGame && (
+        <div className="border-t border-stone-800 bg-stone-950/75 px-3 py-2">
+          <button
+            onClick={() => setExplorerOpen((o) => !o)}
+            className="w-full flex items-center justify-between text-[11px] font-bold text-stone-300 hover:text-amber-300 cursor-pointer"
+          >
+            <span className="flex items-center space-x-1.5">
+              <Globe className="w-3.5 h-3.5 text-sky-400" />
+              <span>Lichess Opening Explorer (Praxis-Quoten)</span>
+            </span>
+            {explorerOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+
+          {explorerOpen && (
+            <div className="mt-2 space-y-2">
+              <div className="flex items-center justify-between text-[10px]">
+                <div className="flex space-x-1">
+                  {[{ id: 'masters', label: 'Meister' }, { id: 'lichess', label: 'Club 1600–2200' }].map((d) => (
+                    <button
+                      key={d.id}
+                      onClick={() => setExplorerDb(d.id)}
+                      className={`px-2 py-0.5 rounded font-bold cursor-pointer ${explorerDb === d.id ? 'bg-sky-500 text-stone-950' : 'bg-stone-800 text-stone-400 hover:text-stone-200'}`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+                {explorerData && <span className="text-stone-500 font-mono">{explorerData.totalGames.toLocaleString('de-DE')} Partien</span>}
+              </div>
+
+              {explorerLoading ? (
+                <div className="text-[11px] text-stone-500 py-1">Lade Praxis-Statistiken…</div>
+              ) : !explorerData || explorerData.moves.length === 0 ? (
+                <div className="text-[11px] text-stone-500 py-1">Keine Datenbank-Partien für diese Stellung.</div>
+              ) : (
+                <div className="space-y-1">
+                  {explorerData.moves.map((m) => (
+                    <button
+                      key={m.san}
+                      onClick={() => onJumpToMove && onJumpToMove(m.san)}
+                      className="w-full flex items-center space-x-2 px-2 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 text-[11px] cursor-pointer"
+                    >
+                      <span className="font-mono font-bold text-amber-300 w-10 text-left">{m.san}</span>
+                      <span className="text-[10px] text-stone-400 w-12 text-right font-mono">{m.total >= 1000 ? `${(m.total / 1000).toFixed(1)}k` : m.total}</span>
+                      <div className="flex-1 h-3 rounded overflow-hidden flex text-[9px] font-bold leading-3">
+                        {m.whitePct > 0 && <div style={{ width: `${m.whitePct}%` }} className="bg-stone-200 text-stone-950 text-center overflow-hidden">{m.whitePct >= 18 ? `${m.whitePct}%` : ''}</div>}
+                        {m.drawPct > 0 && <div style={{ width: `${m.drawPct}%` }} className="bg-stone-500 text-white text-center overflow-hidden">{m.drawPct >= 18 ? `${m.drawPct}%` : ''}</div>}
+                        {m.blackPct > 0 && <div style={{ width: `${m.blackPct}%` }} className="bg-stone-900 text-stone-200 text-center border-l border-stone-700 overflow-hidden">{m.blackPct >= 18 ? `${m.blackPct}%` : ''}</div>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Footer: Current FEN */}
       <div className="px-4 py-2 bg-stone-950 border-t border-stone-800 flex items-center justify-between text-[10px] font-mono text-stone-500">

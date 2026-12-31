@@ -1,5 +1,5 @@
-import React, { memo } from 'react';
-import { Timer } from 'lucide-react';
+import React, { memo, useState } from 'react';
+import { Timer, Heart, Trophy, Upload, Crosshair, Play, RotateCcw } from 'lucide-react';
 
 const DrillsPanel = memo(function DrillsPanel({
   drillSubMode,
@@ -14,6 +14,13 @@ const DrillsPanel = memo(function DrillsPanel({
   bpTimerOn,
   setBpTimerOn,
   bpTimeLeft,
+  survivalMode,
+  survivalLives,
+  survivalStreak,
+  survivalBest,
+  survivalOver,
+  onToggleSurvival,
+  onRestartSurvival,
   solitaireGames,
   currentSolitaire,
   setSelectedSolitaireId,
@@ -21,166 +28,210 @@ const DrillsPanel = memo(function DrillsPanel({
   solMaxPoints,
   perfElo,
   solStep,
-  onShowSolitaireMove
+  onShowSolitaireMove,
+  onLoadCustomSolitairePgn,
+  coordActive,
+  coordTimeLeft,
+  coordTarget,
+  coordScore,
+  coordBest,
+  coordFeedback,
+  onStartCoordSprint,
+  onStopCoordSprint
 }) {
+  const [solPgnOpen, setSolPgnOpen] = useState(false);
+  const [solPgnText, setSolPgnText] = useState('');
+  const [solPgnSide, setSolPgnSide] = useState('white');
+  const [solPgnStartMove, setSolPgnStartMove] = useState(10);
+  const [solPgnErr, setSolPgnErr] = useState('');
+
   return (
-    <div className="salon-card rounded-2xl p-5 space-y-4">
-      <div className="flex gap-2 border-b border-stone-800 pb-3">
-        <button
-          onClick={() => setDrillSubMode('blunder')}
-          className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
-            drillSubMode === 'blunder'
-              ? 'bg-rose-600 text-white shadow'
-              : 'bg-stone-800 text-stone-300'
-          }`}
-        >
-          ⚡ Blunder Preventer ({bpTotal})
+    <div className="salon-card rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="grid grid-cols-3 gap-1.5 border-b border-stone-800 pb-3">
+        <button onClick={() => setDrillSubMode('blunder')} className={`py-2 px-2 rounded-xl text-xs font-bold transition cursor-pointer ${drillSubMode === 'blunder' ? 'bg-rose-600 text-white shadow' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'}`}>
+          ⚡ Blunder ({bpTotal})
         </button>
-        <button
-          onClick={() => setDrillSubMode('solitaire')}
-          className={`flex-1 py-2 rounded-xl text-xs font-bold transition ${
-            drillSubMode === 'solitaire'
-              ? 'bg-amber-500 text-stone-950 shadow'
-              : 'bg-stone-800 text-stone-300'
-          }`}
-        >
-          ♟️ Solitaire Chess ({solitaireGames.length})
+        <button onClick={() => setDrillSubMode('solitaire')} className={`py-2 px-2 rounded-xl text-xs font-bold transition cursor-pointer ${drillSubMode === 'solitaire' ? 'bg-amber-500 text-stone-950 shadow' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'}`}>
+          ♟️ Solitaire ({solitaireGames.length})
+        </button>
+        <button onClick={() => setDrillSubMode('coords')} className={`py-2 px-2 rounded-xl text-xs font-bold transition cursor-pointer ${drillSubMode === 'coords' ? 'bg-sky-500 text-stone-950 shadow' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'}`}>
+          🎯 Felder (60s)
         </button>
       </div>
 
       {drillSubMode === 'blunder' ? (
         <div className="space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-bold text-rose-300">
-              Aufgabe {(bpIndex % bpTotal) + 1} / {bpTotal} • {currentBp.rating}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setBpTimerOn((t) => !t)}
-                className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1 border transition ${
-                  bpTimerOn
-                    ? 'bg-rose-500/20 border-rose-500 text-rose-300'
-                    : 'bg-stone-900 border-stone-700 text-stone-400'
-                }`}
-              >
-                <Timer className="w-3.5 h-3.5" />
-                {bpTimerOn ? `15s Blitz: ${bpTimeLeft}s` : '15s Timer: AUS'}
+            <span className="font-bold text-rose-300">Aufgabe {(bpIndex % bpTotal) + 1} / {bpTotal} • {currentBp.rating}</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onToggleSurvival && (
+                <button onClick={onToggleSurvival} className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1 border cursor-pointer transition ${survivalMode ? 'bg-rose-600 border-rose-400 text-white shadow' : 'bg-stone-900 border-stone-700 text-rose-300 hover:bg-stone-800'}`}>
+                  <Heart className="w-3.5 h-3.5" /> {survivalMode ? 'Survival: AN' : 'Survival (3 ❤️)'}
+                </button>
+              )}
+              <button onClick={() => setBpTimerOn((t) => !t)} className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1 border cursor-pointer transition ${bpTimerOn ? 'bg-rose-500/20 border-rose-500 text-rose-300' : 'bg-stone-900 border-stone-700 text-stone-400'}`}>
+                <Timer className="w-3.5 h-3.5" /> {bpTimerOn ? `${bpTimeLeft}s` : '15s: AUS'}
               </button>
-              <span className="px-2 py-1 rounded bg-stone-800 text-emerald-300 font-bold">
-                Treffer: {bpScore.right}/{bpScore.total}
-              </span>
+              {!survivalMode && (
+                <span className="px-2 py-1 rounded bg-stone-800 text-emerald-300 font-bold">{bpScore.right}/{bpScore.total}</span>
+              )}
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
-            <h3 className="text-sm font-bold text-white">{currentBp.title}</h3>
-            <p className="text-stone-300">
-              Vergleiche <strong>Option A</strong> und <strong>Option B</strong>{' '}
-              im Kopf (Pfeile sind hier bewusst aus). Welcher Zug ist sicher?
-            </p>
-
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              {['A', 'B'].map((optKey) => {
-                const opt =
-                  optKey === 'A' ? currentBp.optionA : currentBp.optionB;
-                const isSafe = currentBp.safeOption === optKey;
-                let cls =
-                  optKey === 'A'
-                    ? 'bg-blue-950/40 border-blue-500/60 hover:bg-blue-900/50 text-blue-200'
-                    : 'bg-orange-950/40 border-orange-500/60 hover:bg-orange-900/50 text-orange-200';
-                if (bpAnswered) {
-                  cls = isSafe
-                    ? 'bg-emerald-950/70 border-emerald-500 text-emerald-200'
-                    : 'bg-rose-950/70 border-rose-500 text-rose-200';
-                }
-                return (
-                  <button
-                    key={optKey}
-                    disabled={Boolean(bpAnswered)}
-                    onClick={() => onBpAnswer(optKey)}
-                    className={`p-3.5 rounded-xl border-2 font-extrabold text-sm transition ${cls}`}
-                  >
-                    Option {optKey}: {opt.label}
-                  </button>
-                );
-              })}
+          {survivalMode && (
+            <div className="p-2.5 rounded-xl bg-rose-950/40 border border-rose-500/45 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {[0, 1, 2].map((i) => (
+                  <Heart key={i} className={`w-4 h-4 ${i < survivalLives ? 'text-rose-500 fill-rose-500' : 'text-stone-700'}`} />
+                ))}
+                <span className="ml-2 font-extrabold text-amber-300">Serie: {survivalStreak}</span>
+              </div>
+              <span className="text-[11px] text-stone-300 flex items-center gap-1 font-bold">
+                <Trophy className="w-3.5 h-3.5 text-amber-400" /> Rekord: {survivalBest}
+              </span>
             </div>
+          )}
 
-            {bpAnswered && (
-              <div className="p-3 rounded-xl bg-stone-900 border border-stone-700 space-y-2">
-                <div
-                  className={`font-bold ${
-                    bpAnswered === currentBp.safeOption
-                      ? 'text-emerald-400'
-                      : 'text-rose-400'
-                  }`}
-                >
-                  {bpAnswered === 'TIMEOUT'
-                    ? 'Zeit abgelaufen (15s)!'
-                    : bpAnswered === currentBp.safeOption
-                    ? 'Stark! Patzer vermieden!'
-                    : 'Achtung – das war der Patzer!'}
+          {survivalMode && survivalOver ? (
+            <div className="p-5 rounded-xl bg-stone-950 border border-rose-500/60 text-center space-y-3">
+              <div className="text-lg font-extrabold text-rose-300">Survival beendet!</div>
+              <p className="text-stone-200 text-sm">
+                Deine Serie: <strong className="text-amber-300">{survivalStreak}</strong> • Bestmarke: <strong className="text-emerald-300">{survivalBest}</strong>
+              </p>
+              <button onClick={onRestartSurvival} className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold inline-flex items-center gap-1.5 cursor-pointer">
+                <RotateCcw className="w-4 h-4" /> Neue Survival-Runde starten
+              </button>
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
+              <div className="font-bold text-white text-sm">{currentBp.title}</div>
+              <p className="text-stone-400">Ein Zug ist solide/stark, der andere ist ein schwerer Patzer. Welchen wählst du?</p>
+              <div className="grid grid-cols-2 gap-3">
+                {[{ key: 'A', opt: currentBp.optionA }, { key: 'B', opt: currentBp.optionB }].map(({ key, opt }) => {
+                  const isSafe = currentBp.safeOption === key;
+                  const isPicked = bpAnswered === key;
+                  let cls = 'bg-stone-900 border-stone-700 hover:border-amber-400 text-white';
+                  if (bpAnswered) {
+                    if (isSafe) cls = 'bg-emerald-950/60 border-emerald-500 text-emerald-200';
+                    else if (isPicked) cls = 'bg-rose-950/60 border-rose-500 text-rose-200';
+                    else cls = 'bg-stone-900/50 border-stone-800 text-stone-500';
+                  }
+                  return (
+                    <button key={key} disabled={Boolean(bpAnswered)} onClick={() => onBpAnswer(key)} className={`p-3.5 rounded-xl border text-center font-mono text-base font-extrabold transition cursor-pointer disabled:cursor-default ${cls}`}>
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {bpAnswered && (
+                <div className="space-y-3 pt-2 border-t border-stone-800">
+                  <p className="text-stone-200 leading-relaxed">{currentBp.explanation}</p>
+                  <div className="flex justify-end">
+                    <button onClick={() => setBpIndex((i) => i + 1)} className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer">
+                      Nächster Reflex-Drill →
+                    </button>
+                  </div>
                 </div>
-                <p className="text-stone-200 leading-relaxed">
-                  {currentBp.explanation}
-                </p>
+              )}
+            </div>
+          )}
+        </div>
+      ) : drillSubMode === 'solitaire' ? (
+        <div className="space-y-4 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-amber-300">Meisterpartien ({solitaireGames.length})</span>
+            {onLoadCustomSolitairePgn && (
+              <button onClick={() => { setSolPgnOpen((o) => !o); setSolPgnErr(''); }} className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-amber-300 font-bold flex items-center gap-1 cursor-pointer">
+                <Upload className="w-3.5 h-3.5" /> {solPgnOpen ? 'Schließen' : 'Eigene GM-PGN laden'}
+              </button>
+            )}
+          </div>
+
+          {solPgnOpen && (
+            <div className="p-3 rounded-xl bg-stone-950 border border-amber-700/45 space-y-2">
+              <textarea rows={3} value={solPgnText} onChange={(e) => setSolPgnText(e.target.value)} placeholder="PGN einer Meisterpartie hier einfügen..." className="w-full rounded-lg bg-stone-900 border border-stone-700 p-2 font-mono text-[11px] text-stone-100" />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button onClick={() => setSolPgnSide('white')} className={`px-2 py-0.5 rounded font-bold cursor-pointer ${solPgnSide === 'white' ? 'bg-stone-100 text-stone-950' : 'bg-stone-800 text-stone-300'}`}>Weiß</button>
+                  <button onClick={() => setSolPgnSide('black')} className={`px-2 py-0.5 rounded font-bold cursor-pointer ${solPgnSide === 'black' ? 'bg-stone-600 text-white' : 'bg-stone-800 text-stone-300'}`}>Schwarz</button>
+                  <label className="text-stone-400 flex items-center gap-1">
+                    Ab Zug:
+                    <input type="number" min={1} max={40} value={solPgnStartMove} onChange={(e) => setSolPgnStartMove(Number(e.target.value) || 1)} className="w-12 rounded bg-stone-900 border border-stone-700 px-1.5 py-0.5 text-stone-100 text-center" />
+                  </label>
+                </div>
                 <button
-                  onClick={() => setBpIndex((i) => i + 1)}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+                  onClick={() => {
+                    const err = onLoadCustomSolitairePgn(solPgnText, solPgnSide, solPgnStartMove);
+                    if (err) setSolPgnErr(err);
+                    else { setSolPgnErr(''); setSolPgnText(''); setSolPgnOpen(false); }
+                  }}
+                  className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold cursor-pointer"
                 >
-                  Nächster Blitz-Drill →
+                  Als Solitaire starten
                 </button>
               </div>
+              {solPgnErr && <div className="text-rose-300 font-semibold">{solPgnErr}</div>}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+            {solitaireGames.map((sg) => (
+              <button key={sg.id} onClick={() => setSelectedSolitaireId(sg.id)} className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${sg.id === currentSolitaire.id ? 'bg-amber-950/40 border-amber-500 text-white' : 'bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700'}`}>
+                <div className="font-bold line-clamp-1">{sg.title}</div>
+                <div className="text-[11px] text-stone-400 line-clamp-1">{sg.subtitle}</div>
+              </button>
+            ))}
+          </div>
+
+          <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-amber-300">{currentSolitaire.title}</span>
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded bg-stone-800 text-stone-200 font-mono">{solPoints} / {solMaxPoints} Pkt.</span>
+                {perfElo !== null && <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">~{perfElo} Elo</span>}
+              </div>
+            </div>
+            <p className="text-stone-300">
+              Errate die Züge von <strong>{currentSolitaire.side === 'white' ? 'Weiß' : 'Schwarz'}</strong> direkt auf dem Brett! (Fortschritt: {solStep} / {currentSolitaire.moves.length} Halbzüge • Auch Stockfish Top-3 gibt Teilpunkte!)
+            </p>
+            {solStep < currentSolitaire.moves.length && (
+              <button onClick={onShowSolitaireMove} className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-300 font-semibold cursor-pointer">
+                Meisterzug auflösen ({currentSolitaire.moves[solStep]})
+              </button>
             )}
           </div>
         </div>
       ) : (
         <div className="space-y-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-amber-300 font-bold">
-              Punkte: {solPoints} / {solMaxPoints}
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 font-extrabold">
-              Performance-Elo: {perfElo}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-1">
-            {solitaireGames.map((sg) => (
-              <button
-                key={sg.id}
-                onClick={() => setSelectedSolitaireId(sg.id)}
-                className={`p-2.5 rounded-xl border text-left transition ${
-                  sg.id === currentSolitaire.id
-                    ? 'bg-amber-950/40 border-amber-500 text-white'
-                    : 'bg-stone-950 border-stone-800 text-stone-300'
-                }`}
-              >
-                <div className="font-bold">{sg.title}</div>
-                <div className="text-[11px] text-stone-400">{sg.subtitle}</div>
-              </button>
-            ))}
-          </div>
-
-          <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-2.5">
-            <p className="text-stone-200 leading-relaxed">
-              Spiele verdeckt den Zug des Großmeisters! Exakter Meisterzug ={' '}
-              <strong>3 Pkt</strong> • Starke Stockfish-Alternative ={' '}
-              <strong>2 Pkt</strong> • Weiterer Versuch = <strong>1 Pkt</strong>.
-            </p>
+          <div className="p-4 rounded-xl bg-stone-950 border border-sky-500/40 space-y-3 text-center">
             <div className="flex items-center justify-between">
-              <span className="text-stone-400">
-                Zug {solStep} / {currentSolitaire.moves.length}
+              <span className="font-bold text-sky-300 flex items-center gap-1.5">
+                <Crosshair className="w-4 h-4" /> 60-Sekunden Koordinaten-Sprint
               </span>
-              {solStep < currentSolitaire.moves.length && (
-                <button
-                  onClick={onShowSolitaireMove}
-                  className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-amber-300 font-bold"
-                >
-                  Meisterzug zeigen
-                </button>
-              )}
+              <span className="px-2 py-0.5 rounded bg-stone-900 border border-stone-700 text-amber-300 font-bold flex items-center gap-1">
+                <Trophy className="w-3.5 h-3.5" /> Rekord: {coordBest}
+              </span>
             </div>
+            {coordActive ? (
+              <div className="space-y-3 py-2">
+                <div className="flex items-center justify-center gap-4 text-sm font-mono font-bold">
+                  <span className={coordTimeLeft <= 10 ? 'text-rose-400' : 'text-amber-300'}>⏱ {coordTimeLeft}s</span>
+                  <span className="text-emerald-300">Treffer: {coordScore}</span>
+                </div>
+                <div className="text-stone-400">Tippe auf dem Brett so schnell wie möglich auf:</div>
+                <div className="text-5xl font-black font-mono text-white tracking-wider py-2">{coordTarget}</div>
+                {coordFeedback && <div className={`font-bold text-xs ${coordFeedback.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{coordFeedback.text}</div>}
+                <button onClick={onStopCoordSprint} className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold cursor-pointer">Sprint abbrechen</button>
+              </div>
+            ) : (
+              <div className="space-y-3 py-2">
+                <p className="text-stone-300 leading-relaxed">Trainiere dein blindes Brett-Gefühl: Tippe 60 Sekunden lang jedes angezeigte Feld so schnell wie möglich auf dem Schachbrett an!</p>
+                {coordScore > 0 && <div className="text-emerald-300 font-bold text-sm">Letzte Runde: {coordScore} Treffer!</div>}
+                <button onClick={onStartCoordSprint} className="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-stone-950 font-extrabold inline-flex items-center gap-1.5 cursor-pointer">
+                  <Play className="w-4 h-4" /> 60s Koordinaten-Sprint starten
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

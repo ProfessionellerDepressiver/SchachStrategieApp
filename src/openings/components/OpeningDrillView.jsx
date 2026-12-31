@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Chess } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
-import { BookOpen, GitBranch, Trophy, RotateCcw, Undo2, Eye, ChevronLeft, AlertTriangle, CheckCircle2, Repeat, Layers, Search, Cpu, Activity, Zap, X, Flame, Target, HelpCircle, Shuffle, Upload, Sparkles, RefreshCw, SkipForward, Play, Trash2, Star } from 'lucide-react';
+import { BookOpen, GitBranch, Trophy, RotateCcw, Undo2, Eye, ChevronLeft, AlertTriangle, CheckCircle2, Repeat, Layers, Search, Cpu, Activity, Zap, X, Flame, Target, HelpCircle, Shuffle, Upload, Sparkles, RefreshCw, SkipForward, Play, Trash2, Star, Download } from 'lucide-react';
 import { playChessSound, cleanFenKey, ENGINE_ARROW_COLOR } from '../utils/audioAndFen';
 import { getBoardTheme } from '../../utils/boardThemes';
 import { analyzePositionPrinciples } from '../engine/chessEngine';
@@ -104,14 +104,37 @@ const OpeningDrillView = ({
   });
   const toggleFavoritePack = (packId) => {
     setFavoritePackIds((prev) => {
-      const next = prev.includes(packId)
-        ? prev.filter((id) => id !== packId)
-        : [packId, ...prev];
-      try {
-        localStorage.setItem('uom_drill_favorites_v1', JSON.stringify(next));
-      } catch {}
+      const next = prev.includes(packId) ? prev.filter((id) => id !== packId) : [packId, ...prev];
+      try { localStorage.setItem('uom_drill_favorites_v1', JSON.stringify(next)); } catch {}
       return next;
     });
+  };
+
+  const handleExportCustomPackPgn = (pack) => {
+    if (!pack || !Array.isArray(pack.lines)) return;
+    const pgnBlocks = pack.lines.map((line, idx) => {
+      const moveTokens = [];
+      (line.moves || []).forEach((san, ply) => {
+        if (ply % 2 === 0) moveTokens.push(`${Math.floor(ply / 2) + 1}. ${san}`);
+        else moveTokens.push(san);
+      });
+      return [
+        `[Event "${pack.name} - ${line.label || `Variante ${idx + 1}`}"]`,
+        `[Site "SchachMaster"]`,
+        `[Result "*"]`,
+        '',
+        `${moveTokens.join(' ')} *`
+      ].join('\n');
+    });
+    const blob = new Blob([pgnBlocks.join('\n\n')], { type: 'application/x-chess-pgn' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(pack.name || 'repertoire').replace(/[^a-zA-Z0-9_-]+/g, '_')}.pgn`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const [packSearch, setPackSearch] = useState('');
 
@@ -245,7 +268,36 @@ const OpeningDrillView = ({
     }
   }, [drillSubMode]);
 
-  const allPacks = useMemo(() => [...DRILL_REPERTOIRE_PACKS, ...customPacks], [customPacks]);
+  const allPacks = useMemo(() => {
+    const base = [...DRILL_REPERTOIRE_PACKS, ...customPacks];
+    const favSet = new Set(favoritePackIds);
+    const favWhite = base.filter((p) => favSet.has(p.id) && p.side === 'white');
+    const favBlack = base.filter((p) => favSet.has(p.id) && p.side === 'black');
+    const mixed = [];
+    if (favWhite.length >= 2) {
+      mixed.push({
+        id: 'fav-mixed-white',
+        name: `★ Mein Weiß-Repertoire gemischt (${favWhite.length} Pakete)`,
+        eco: 'MIX',
+        side: 'white',
+        minDeviationPly: 1,
+        description: `Cross-Repertoire-Abfrage über alle deine angepinnten Weiß-Eröffnungen: ${favWhite.map((p) => p.name).join(', ')}.`,
+        lines: favWhite.flatMap((p) => (p.lines || []).slice(0, 8).map((l) => ({ ...l, label: `${p.name}: ${l.label}` })))
+      });
+    }
+    if (favBlack.length >= 2) {
+      mixed.push({
+        id: 'fav-mixed-black',
+        name: `★ Mein Schwarz-Repertoire gemischt (${favBlack.length} Pakete)`,
+        eco: 'MIX',
+        side: 'black',
+        minDeviationPly: 2,
+        description: `Cross-Repertoire-Abfrage über alle deine angepinnten Schwarz-Eröffnungen: ${favBlack.map((p) => p.name).join(', ')}.`,
+        lines: favBlack.flatMap((p) => (p.lines || []).slice(0, 8).map((l) => ({ ...l, label: `${p.name}: ${l.label}` })))
+      });
+    }
+    return [...mixed, ...base];
+  }, [customPacks, favoritePackIds]);
 
   const packsById = useMemo(() => {
     const map = {};
@@ -1285,7 +1337,7 @@ const OpeningDrillView = ({
     const favSet = new Set(favoritePackIds);
     const matched = allPacks.filter((p) => {
       if (sideFilter === 'favorites') {
-        if (!favSet.has(p.id)) return false;
+        if (!favSet.has(p.id) && !p.id.startsWith('fav-mixed-')) return false;
       } else if (sideFilter !== 'all' && p.side !== sideFilter) {
         return false;
       }
@@ -1484,6 +1536,15 @@ const OpeningDrillView = ({
                           }`}
                         />
                       </button>
+                      {pack.isCustom && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleExportCustomPackPgn(pack); }}
+                          className="p-1 rounded-lg bg-stone-800 hover:bg-sky-950 text-stone-400 hover:text-sky-300 cursor-pointer"
+                          title="Paket als .pgn exportieren"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {pack.isCustom && (
                         <button
                           onClick={(e) => { e.stopPropagation(); handleDeleteCustomPack(pack.id); }}

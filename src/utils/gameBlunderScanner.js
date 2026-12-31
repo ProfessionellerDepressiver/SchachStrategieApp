@@ -8,6 +8,22 @@ async function getBookMatcher() {
   return _cachedMatcher;
 }
 
+function parsePgnClocks(pgnText) {
+  const clocks = [];
+  const regex = /\[%clk\s+(\d+):(\d+):(\d+(?:\.\d+)?)\]/g;
+  let m;
+  while ((m = regex.exec(pgnText || '')) !== null) {
+    clocks.push(Number(m[1]) * 3600 + Number(m[2]) * 60 + Math.floor(Number(m[3])));
+  }
+  return clocks;
+}
+
+export function formatClockSec(sec) {
+  if (sec === null || sec === undefined || Number.isNaN(sec)) return null;
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 export const MOVE_CLASS_META = {
   brilliant: {
     symbol: '!!',
@@ -86,7 +102,7 @@ function detectGamePhase(fen, moveNum) {
   return nonKingPieces <= 6 ? 'endgame' : 'midgame';
 }
 
-function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, isDeep, bookInfo) {
+function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, isDeep, bookInfo, pgnClocks = []) {
   const userColor = userSide === 'black' ? 'b' : 'w';
   const replay = new Chess();
 
@@ -197,7 +213,9 @@ function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, use
       classification,
       isBook: isBookPly,
       openingLabel: plyMeta.openingLabel || null,
-      bookMoves: plyMeta.bookMoves || []
+      bookMoves: plyMeta.bookMoves || [],
+      clockSec: pgnClocks[i] !== undefined ? pgnClocks[i] : null,
+      timeSpentSec: pgnClocks[i] !== undefined && i >= 2 && pgnClocks[i - 2] !== undefined ? Math.max(0, pgnClocks[i - 2] - pgnClocks[i]) : null
     });
 
     if (moverColor === userColor && i >= 6 && drop >= 1.2) {
@@ -225,9 +243,21 @@ function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, use
   const calcAcc = (arr) =>
     arr.length === 0 ? 100 : Math.round(arr.reduce((s, v) => s + v, 0) / arr.length);
 
+  let clockStats = null;
+  if (pgnClocks.length >= 4) {
+    const userErrMoves = timeline.filter((pt) => pt.ply > 0 && pt.color === userColor && (pt.classification === 'blunder' || pt.classification === 'mistake'));
+    clockStats = {
+      hasClockData: true,
+      totalUserErrors: userErrMoves.length,
+      timeTroubleErrors: userErrMoves.filter((pt) => pt.clockSec !== null && pt.clockSec <= 60).length,
+      rushErrors: userErrMoves.filter((pt) => pt.timeSpentSec !== null && pt.timeSpentSec <= 5).length
+    };
+  }
+
   return {
     id: `review-${Date.now()}`,
     analyzedAt: new Date().toLocaleDateString('de-DE'),
+    clockStats,
     isDeep,
     userSide,
     whiteName: headers.White && headers.White !== '?' ? headers.White : 'Weiß',
@@ -309,7 +339,7 @@ export async function analyzeOwnGame(pgnText, userSide = 'white', maxPuzzles = 5
 
   const { detectOpeningForGame } = await getBookMatcher();
   const bookInfo = detectOpeningForGame(history, headers);
-  return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, false, bookInfo);
+  return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, false, bookInfo, parsePgnClocks(pgnText));
 }
 
 // 2. Echter Stockfish-Deep-Scan (Tiefe 10 pro Stellung mit Fortschrittsbalken!)
@@ -369,7 +399,7 @@ export async function analyzeOwnGameDeep(pgnText, userSide = 'white', stockfishM
 
   const { detectOpeningForGame } = await getBookMatcher();
   const bookInfo = detectOpeningForGame(history, headers);
-  return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, true, bookInfo);
+  return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, true, bookInfo, parsePgnClocks(pgnText));
 }
 
 // Ergänzt ältere gespeicherte Game-Reviews aus dem Archiv nachträglich um echte Buchzüge & Eröffnungsnamen

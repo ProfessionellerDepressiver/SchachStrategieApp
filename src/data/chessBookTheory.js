@@ -448,5 +448,75 @@ export const CHESS_BOOK_CHAPTERS = [
       'Nach jeder eigenen Partie im Reiter „Partien“ schauen, ab welchem Zug das Buch verlassen wurde.',
       'Spiele kritische Eröffnungsstellungen direkt im Sparring gegen Stockfish aus!'
     ]
+  },
+  {
+    id: 'ch-10-rook-endgames',
+    number: 10,
+    area: 'Endspiel-Praxis',
+    title: 'Turmendspiele in der Praxis: Aktivität schlägt Material',
+    authors: 'Tarrasch • Dvoretsky • Rubinstein',
+    readingTime: '6 Min.',
+    coversTabs: ['Endspiel-Sparring', 'Plan-Quiz', 'Eigene Partien'],
+    intro:
+      'Über 50 % aller praktischen Endspiele sind Turmendspiele – und fast alle folgen einem obersten Gesetz: Ein aktiver Turm ist oft ein bis zwei Bauern wert. Wer seinen Turm passiv in die Verteidigung stellt, verliert fast immer.',
+    sections: [
+      {
+        heading: '10.1 Die 7. Reihe & der abgeschnittene König',
+        body: 'Sobald ein Turm auf die 7. Reihe eindringt, bindet er gegnerische Bauern und schneidet den feindlichen König ab. Verbinde die 7. Reihe immer sofort mit dem Vormarsch deines eigenen Königs – der Turm allein setzt selten matt, aber Turm + König + Freibauer sind unaufhaltsam.',
+        keyTakeaway:
+          'Dringe so früh wie möglich auf die 7. Reihe ein und marschiere direkt danach mit deinem König ins Zentrum!',
+        diagram: {
+          title: 'Muster-Diagramm: 7. Reihe + Königsmarsch (1. Tb7!)',
+          fen: '3r2k1/p4ppp/8/8/8/2P2P2/P4P1P/1R4K1 w - - 0 26',
+          moves: ['Rb7', 'Ra8', 'Kf1', 'Kf8', 'Ke2'],
+          moveNotes: [
+            '1. Tb7! besetzt sofort die 7. Reihe und fesselt Schwarz an den Bauern a7.',
+            'Schwarz muss den Turm völlig passiv auf a8 parken.',
+            'Kf1! aktiviert sofort den eigenen König – kein Zögern im Endspiel!',
+            'Schwarz versucht gegenzuhalten.',
+            'Ke2! – Weiß dominiert alle offenen Linien und verwertet den Mehrbauern sauber.'
+          ],
+          caption:
+            'Der schwarze Turm wird auf a8 zur bloßen Deckungsfigur degradiert, während der weiße König frei marschiert.'
+        }
+      },
+      {
+        heading: '10.2 Tarraschs goldene Regel: Turm hinter den Freibauern!',
+        body: 'Egal ob es dein eigener oder der gegnerische Freibauer ist: Der Turm gehört HINTER den Freibauern! Hinter einem eigenen Freibauern gewinnt der Turm mit jedem Schritt an Reichweite; hinter einem gegnerischen Freibauern bremst er ihn aus, während der eigene König herbeieilt.',
+        keyTakeaway:
+          'Turm vor dem Freibauern = eigene Beweglichkeit schrumpft. Turm hinter dem Freibauern = maximale Aktivität!',
+        diagram: {
+          title: 'Muster-Diagramm: Tarraschs Regel (1... Ta8!)',
+          fen: '6k1/5ppp/8/1P6/8/5PP1/r6P/1R4K1 b - - 0 32',
+          moves: ['Ra8', 'b6', 'Rb8', 'Kf7'],
+          moveNotes: [
+            '1... Ta8! – Tarraschs Regel: Sofort hinter den feindlichen Freibauern, solange b6-b7 noch nicht da ist!',
+            'Weiß schiebt den Bauern vor.',
+            '2... Tb8! blockiert b7 von hinten, während der weiße Turm passiv vor b6 steht.',
+            'Jetzt eilt der schwarze König zur Hilfe – die Aktivität rettet die Partie!'
+          ],
+          caption:
+            'Mit ...Ta8-b8 stellt Schwarz den Turm optimal hinter den b-Bauern und neutralisiert den weißen Vorteil.'
+        }
+      }
+    ],
+    mistakeDiagram: {
+      title: '1500er-Fehler: Zögern mit 1... Kf8? erlaubt dem Bauern freie Fahrt',
+      fen: '6k1/5ppp/8/1P6/8/5PP1/r6P/1R4K1 b - - 0 32',
+      moves: ['Kf8', 'b6', 'Ra8', 'b7', 'Rb8'],
+      caption:
+        'Durch das langsame 1... Kf8? erreicht Weiß sofort b6-b7 – jetzt ist der schwarze Turm auf b8 komplett gelähmt!'
+    },
+    practiceLinks: {
+      quizCategory: 'Abtausch & Transformation',
+      sparringGroup: 'Praxis-Verwertung',
+      openingPackId: 'petrov-black',
+      openingPackLabel: 'Petrow (Turmendspiel-Technik)'
+    },
+    checklist: [
+      'Prüfe im Turmendspiel zuerst: Kann mein Turm auf die 7. Reihe oder hinter den Freibauern?',
+      'Opfere lieber einen Randbauern für Turmaktivität, statt deinen Turm passiv einzumauern.',
+      'Im Turmendspiel ist dein König eine starke Angriffsfigur – bring ihn aktiv Richtung Zentrum!'
+    ]
   }
 ];

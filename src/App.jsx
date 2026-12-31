@@ -35,6 +35,10 @@ import {
 import { SPARRING_ENDGAMES } from './data/sparringEndgames';
 import { STRATEGY_QUIZZES } from './data/strategyQuizzes';
 import { CHESS_BOOK_CHAPTERS } from './data/chessBookTheory';
+import { PAWN_STRUCTURES } from './data/pawnStructureAtlas';
+import { VISUALIZATION_DRILLS } from './data/visualizationDrills';
+import BoardEditorModal from './components/BoardEditorModal';
+import { readActivityLog, recordTrainingAction } from './utils/trainingHistory';
 import {
   BLUNDER_PREVENTER_DRILLS,
   SOLITAIRE_GAMES
@@ -84,6 +88,9 @@ const LS_CUSTOM_PGN = 'schach_v4_custom_pgn';
 const LS_BLUNDER_PUZZLES = 'schach_v4_blunder_puzzles';
 const LS_GAME_REVIEW = 'schach_v4_game_review';
 const LS_GAME_ARCHIVE = 'schach_v4_game_archive';
+const LS_BOOK_NOTES = 'schach_v4_book_notes';
+const LS_SURVIVAL_BEST = 'schach_v4_survival_best';
+const LS_COORD_BEST = 'schach_v4_coord_best';
 const LS_THEME = BOARD_THEME_STORAGE_KEY;
 
 // Automatische Migration älterer schach_v3_*-Schlüssel falls schach_v4_* noch leer ist
@@ -216,6 +223,44 @@ export default function App() {
   const [bpIndex, setBpIndex] = useState(0);
   const [bpAnswered, setBpAnswered] = useState(null);
   const [bpScore, setBpScore] = useState({ right: 0, total: 0 });
+
+  // --- v8 ULTIMATE STATES ---
+  const [activityLog, setActivityLog] = useState(() => readActivityLog());
+  const logTraining = (weight = 1) => setActivityLog(recordTrainingAction(weight));
+
+  const [bookNotes, setBookNotes] = useState(() => readMigratedJson(LS_BOOK_NOTES, {}));
+  const [boardEditorOpen, setBoardEditorOpen] = useState(false);
+
+  const [sparringClockPreset, setSparringClockPreset] = useState('off');
+  const [clockWhiteSec, setClockWhiteSec] = useState(180);
+  const [clockBlackSec, setClockBlackSec] = useState(180);
+  const [sparringExam, setSparringExam] = useState(null);
+
+  const [quizSubMode, setQuizSubMode] = useState('plan');
+  const [candidateMode, setCandidateMode] = useState(false);
+  const [candidateSquares, setCandidateSquares] = useState([]);
+  const [vizIndex, setVizIndex] = useState(0);
+  const [vizAnswered, setVizAnswered] = useState(null);
+
+  const [survivalMode, setSurvivalMode] = useState(false);
+  const [survivalLives, setSurvivalLives] = useState(3);
+  const [survivalStreak, setSurvivalStreak] = useState(0);
+  const [survivalBest, setSurvivalBest] = useState(() => {
+    try { return Number(localStorage.getItem(LS_SURVIVAL_BEST) || 0) || 0; } catch { return 0; }
+  });
+  const [survivalOver, setSurvivalOver] = useState(false);
+  const [customSolitaireGames, setCustomSolitaireGames] = useState([]);
+
+  const [coordActive, setCoordActive] = useState(false);
+  const [coordTimeLeft, setCoordTimeLeft] = useState(60);
+  const [coordTarget, setCoordTarget] = useState('e4');
+  const [coordScore, setCoordScore] = useState(0);
+  const [coordBest, setCoordBest] = useState(() => {
+    try { return Number(localStorage.getItem(LS_COORD_BEST) || 0) || 0; } catch { return 0; }
+  });
+  const [coordFeedback, setCoordFeedback] = useState(null);
+
+  const [batchScanProgress, setBatchScanProgress] = useState(null);
   const [bpTimerOn, setBpTimerOn] = useState(false);
   const [bpTimeLeft, setBpTimeLeft] = useState(15);
 
@@ -284,6 +329,64 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem(LS_QUIZ_SRS, JSON.stringify(quizSrs)); } catch {} }, [quizSrs]);
   useEffect(() => { try { localStorage.setItem(LS_WOODPECKER, JSON.stringify(woodpecker)); } catch {} }, [woodpecker]);
   useEffect(() => { try { localStorage.setItem(LS_BOOK_READ, JSON.stringify(readChapters)); } catch {} }, [readChapters]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try { localStorage.setItem(LS_BOOK_NOTES, JSON.stringify(bookNotes)); } catch {}
+    }, 350);
+    return () => clearTimeout(t);
+  }, [bookNotes]);
+
+  useEffect(() => {
+    const baseSec = sparringClockPreset === '5+0' ? 300 : sparringClockPreset === '1+1' ? 60 : 180;
+    setClockWhiteSec(baseSec);
+    setClockBlackSec(baseSec);
+  }, [sparringClockPreset, selectedSparringId, customSparring]);
+
+  useEffect(() => {
+    if (mode !== 'sparring' || sparringClockPreset === 'off' || freePlayMode || blunderAlert || game.isGameOver()) {
+      return undefined;
+    }
+    const turnChar = game.turn();
+    const id = setInterval(() => {
+      if (turnChar === 'w') {
+        setClockWhiteSec((s) => {
+          if (s <= 1) { setFeedback({ type: 'error', text: 'Zeit abgelaufen für Weiß!' }); return 0; }
+          return s - 1;
+        });
+      } else {
+        setClockBlackSec((s) => {
+          if (s <= 1) { setFeedback({ type: 'error', text: 'Zeit abgelaufen für Schwarz!' }); return 0; }
+          return s - 1;
+        });
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [mode, sparringClockPreset, freePlayMode, blunderAlert, game]);
+
+  useEffect(() => {
+    if (!coordActive || mode !== 'drills' || drillSubMode !== 'coords') return undefined;
+    const id = setInterval(() => {
+      setCoordTimeLeft((t) => {
+        if (t <= 1) { setCoordActive(false); logTraining(2); return 0; }
+        return t - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [coordActive, mode, drillSubMode]);
+
+  useEffect(() => {
+    if (mode === 'quiz' && quizSubMode === 'viz') {
+      const vd = VISUALIZATION_DRILLS[vizIndex % VISUALIZATION_DRILLS.length];
+      if (vd) {
+        setVizAnswered(null);
+        loadBoardPosition(vd.fen, vd.fen.split(' ')[1] === 'b' ? 'black' : 'white');
+      }
+    }
+  }, [mode, quizSubMode, vizIndex]);
+
+  useEffect(() => {
+    setCandidateSquares([]);
+  }, [selectedQuizId, quizSubMode]);
   useEffect(() => {
     const t = setTimeout(() => {
       try { localStorage.setItem(LS_CUSTOM_PGN, JSON.stringify(customPgnLessons)); } catch {}
@@ -720,9 +823,13 @@ export default function App() {
 
   const currentBp = BLUNDER_PREVENTER_DRILLS[bpIndex % BLUNDER_PREVENTER_DRILLS.length];
 
+  const allSolitaireGames = useMemo(
+    () => [...customSolitaireGames, ...SOLITAIRE_GAMES],
+    [customSolitaireGames]
+  );
   const currentSolitaire = useMemo(
-    () => SOLITAIRE_GAMES.find((g) => g.id === selectedSolitaireId) || SOLITAIRE_GAMES[0],
-    [selectedSolitaireId]
+    () => allSolitaireGames.find((g) => g.id === selectedSolitaireId) || allSolitaireGames[0],
+    [allSolitaireGames, selectedSolitaireId]
   );
 
   const currentChapter = useMemo(
@@ -976,6 +1083,13 @@ export default function App() {
       const mistakeChance =
         sparringDifficulty === 'club' ? 0.35 : sparringDifficulty === 'turnier' ? 0.12 : 0;
 
+      if (sparringDifficulty === 'tricky' && Math.random() < 0.45 && legals.length > 0) {
+        const trickyMoves = legals.filter((m) => m.san.includes('+') || m.captured);
+        if (trickyMoves.length > 0) {
+          moved = currentBoard.move(trickyMoves[0]);
+        }
+      }
+
       if (
         Math.random() > mistakeChance &&
         engineEval?.fen === fen &&
@@ -1029,10 +1143,25 @@ export default function App() {
   }, [fen, mode, currentSparring, sparringAutoOpponent, sparringDifficulty, engineEval, blunderAlert, freePlayMode, userMovesCount, sparringDone]);
 
   const markSparringSolved = (msg) => {
+    logTraining(2);
     if (!currentSparring.id.startsWith('sp-custom-')) {
       setSparringDone((prev) =>
         prev.includes(currentSparring.id) ? prev : [...prev, currentSparring.id]
       );
+    }
+    if (sparringExam?.active) {
+      const nextPassed = sparringExam.passed + 1;
+      const nextIdx = sparringExam.index + 1;
+      if (nextIdx >= sparringExam.ids.length) {
+        setSparringExam(null);
+        setFeedback({ type: 'success', text: `🏆 Endspiel-Prüfung bestanden! (${nextPassed}/${sparringExam.ids.length} gemeistert!)` });
+      } else {
+        const nextId = sparringExam.ids[nextIdx];
+        setSparringExam({ ...sparringExam, index: nextIdx, passed: nextPassed });
+        setSelectedSparringId(nextId);
+        setFeedback({ type: 'success', text: `Prüfung ${nextPassed}/${sparringExam.ids.length} bestanden! Weiter zur nächsten Stellung…` });
+      }
+      return;
     }
     setFeedback({ type: 'success', text: msg });
   };
@@ -1055,6 +1184,10 @@ export default function App() {
   };
 
   const handleUndoSparring = () => {
+    if (sparringExam?.active) {
+      setFeedback({ type: 'warning', text: 'Im Prüfungsmodus ist „Zug zurück“ deaktiviert!' });
+      return;
+    }
     if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
     setIsEngineThinking(false);
     setBlunderAlert(null);
@@ -1675,6 +1808,39 @@ export default function App() {
   };
 
   const handleSquareClick = ({ square }) => {
+    if (mode === 'drills' && drillSubMode === 'coords' && coordActive) {
+      if (square === coordTarget) {
+        playMoveSound(false);
+        setCoordScore((s) => {
+          const next = s + 1;
+          if (next > coordBest) {
+            setCoordBest(next);
+            try { localStorage.setItem(LS_COORD_BEST, String(next)); } catch {}
+          }
+          return next;
+        });
+        setCoordFeedback({ ok: true, text: `✓ ${square} richtig!` });
+        setCoordTarget(randomSquare());
+      } else {
+        setCoordFeedback({ ok: false, text: `✗ Das war ${square} – gesucht: ${coordTarget}` });
+      }
+      return;
+    }
+
+    if (mode === 'quiz' && quizSubMode !== 'viz' && candidateMode && quizPhase === 'plan' && candidateSquares.length < 2) {
+      setCandidateSquares((prev) =>
+        prev.includes(square) ? prev.filter((s) => s !== square) : [...prev, square].slice(0, 2)
+      );
+      return;
+    }
+    if (mode === 'quiz' && candidateMode && candidateSquares.length > 0 && quizPhase === 'plan') {
+      candidateSquares.forEach((sq) => {
+        styles[sq] = {
+          backgroundColor: 'rgba(99, 102, 241, 0.55)',
+          boxShadow: 'inset 0 0 0 3px rgba(165, 180, 252, 0.95)'
+        };
+      });
+    }
     if (selectedSquare) {
       if (selectedSquare === square) {
         setSelectedSquare(null);
@@ -1907,7 +2073,7 @@ export default function App() {
         : { background: 'radial-gradient(circle, rgba(22,163,74,0.68) 24%, transparent 28%)' };
     });
     return styles;
-  }, [mode, freePlayMode, isSparringStockfishTurn, sparringHintLevel, engineArrowFrom, moveHistory.length, currentSparring, fen, pgnSubTab, isExploringAnalysis, gameReview, activeReviewPly, quizPhase, showPlanHint, currentQuiz, selectedSquare, legalTargets]);
+  }, [mode, freePlayMode, isSparringStockfishTurn, sparringHintLevel, engineArrowFrom, moveHistory.length, currentSparring, fen, pgnSubTab, isExploringAnalysis, gameReview, activeReviewPly, quizPhase, showPlanHint, currentQuiz, candidateMode, candidateSquares, selectedSquare, legalTargets]);
 
   // Offline-Prinzipien-Diagnose für das Analysebrett unter „Eigene Partien“ (stabil pro Zug, kein Engine-Stottern!)
   const analysisPrinciples = useMemo(() => {
@@ -1994,6 +2160,156 @@ export default function App() {
     return '';
   };
 
+  const handleSaveBookNote = (chapterId, text) => {
+    setBookNotes((prev) => ({ ...prev, [chapterId]: text }));
+  };
+
+  const handleStartSparringExam = () => {
+    const pool = [...SPARRING_ENDGAMES].sort(() => Math.random() - 0.5).slice(0, 5);
+    const ids = pool.map((s) => s.id);
+    setCustomSparring(null);
+    setSparringGroup('Alle');
+    setSparringAutoOpponent(true);
+    setSparringHintLevel(0);
+    setSparringExam({ active: true, ids, index: 0, passed: 0 });
+    setSelectedSparringId(ids[0]);
+    setFeedback({ type: 'info', text: 'Endspiel-Prüfung gestartet (5 Stellungen ohne Tipp & Undo)!' });
+  };
+
+  const handleStopSparringExam = () => {
+    setSparringExam(null);
+    setFeedback({ type: 'info', text: 'Endspiel-Prüfung beendet.' });
+  };
+
+  const handleVizAnswer = (opt) => {
+    setVizAnswered(opt.id);
+    logTraining(1);
+    setFeedback({
+      type: opt.correct ? 'success' : 'error',
+      text: opt.correct ? 'Stark im Kopf berechnet!' : 'Knapp daneben – sieh dir die Endstellung auf dem Brett an!'
+    });
+  };
+
+  const handlePlayVizSequence = (vd) => {
+    if (!vd) return;
+    const g = new Chess(vd.fen);
+    const played = [];
+    for (const san of vd.sequence || []) {
+      try {
+        const res = g.move(san);
+        if (res) played.push(res.san);
+      } catch { break; }
+    }
+    setGame(g);
+    setFen(g.fen());
+    setFenHistory([vd.fen, g.fen()]);
+    setMoveHistory(played);
+    playMoveSound(false);
+  };
+
+  const handleStartMiniWoodpecker = () => {
+    setQuizSubMode('plan');
+    setEloFilter('Alle');
+    setQuizFilter('Fällig (SRS)');
+    setFeedback({ type: 'info', text: 'Fehler-Fokus aktiv: Zeigt deine fälligen & fehlerhaften Plan-Quizzes.' });
+  };
+
+  const handleToggleSurvival = () => {
+    setSurvivalMode((on) => {
+      const next = !on;
+      if (next) {
+        setSurvivalLives(3);
+        setSurvivalStreak(0);
+        setSurvivalOver(false);
+        setBpAnswered(null);
+      }
+      return next;
+    });
+  };
+
+  const handleRestartSurvival = () => {
+    setSurvivalLives(3);
+    setSurvivalStreak(0);
+    setSurvivalOver(false);
+    setBpAnswered(null);
+    setBpIndex((i) => i + 1);
+  };
+
+  const handleLoadCustomSolitairePgn = (pgnText, sideChoice, startMoveNum = 10) => {
+    if (!pgnText || !pgnText.trim()) return 'Bitte füge einen PGN-Text ein.';
+    const g = new Chess();
+    try { g.loadPgn(pgnText.trim()); } catch { return 'PGN konnte nicht gelesen werden.'; }
+    const hist = g.history();
+    if (hist.length < 6) return 'Partie ist zu kurz (mindestens 6 Halbzüge).';
+    const startPly = Math.min(Math.max(0, (startMoveNum - 1) * 2), hist.length - 4);
+    const replay = new Chess();
+    for (let i = 0; i < startPly; i++) replay.move(hist[i]);
+    const headers = g.header();
+    const newGame = {
+      id: `sol-custom-${Date.now()}`,
+      title: `${headers.White || 'Weiß'} vs. ${headers.Black || 'Schwarz'} (Eigene PGN)`,
+      subtitle: headers.Event || `Ab Zug ${Math.floor(startPly / 2) + 1}`,
+      side: sideChoice === 'black' ? 'black' : 'white',
+      startFen: replay.fen(),
+      moves: hist.slice(startPly, startPly + 40),
+      notes: {}
+    };
+    setCustomSolitaireGames((prev) => [newGame, ...prev]);
+    setSelectedSolitaireId(newGame.id);
+    return '';
+  };
+
+  const randomSquare = () => {
+    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    return `${files[Math.floor(Math.random() * 8)]}${Math.floor(Math.random() * 8) + 1}`;
+  };
+
+  const handleStartCoordSprint = () => {
+    setCoordScore(0);
+    setCoordTimeLeft(60);
+    setCoordTarget(randomSquare());
+    setCoordFeedback(null);
+    setCoordActive(true);
+    loadBoardPosition('8/8/8/8/8/8/8/8 w - - 0 1', boardOrientation);
+  };
+
+  const handleStopCoordSprint = () => {
+    setCoordActive(false);
+    setCoordFeedback(null);
+  };
+
+  const handleBatchScanFetchedGames = async (gamesList) => {
+    if (!Array.isArray(gamesList) || gamesList.length === 0) return;
+    setScanError('');
+    setBatchScanProgress({ current: 0, total: gamesList.length });
+    let lastReport = null;
+    try {
+      for (let i = 0; i < gamesList.length; i++) {
+        setBatchScanProgress({ current: i + 1, total: gamesList.length });
+        const gm = gamesList[i];
+        try {
+          const rep = await analyzeOwnGame(gm.pgn, gm.userSide || 'white', 3);
+          lastReport = rep;
+          setGameArchive((prev) => [rep, ...prev.filter((r) => r.id !== rep.id)].slice(0, 30));
+          if (rep.blunders?.length > 0) {
+            setBlunderPuzzles((prev) => {
+              const seen = new Set(prev.map((p) => `${p.fen}|${p.blunderMove}`));
+              const fresh = rep.blunders.filter((b) => !seen.has(`${b.fen}|${b.blunderMove}`));
+              return [...fresh, ...prev];
+            });
+          }
+        } catch {}
+      }
+      if (lastReport) {
+        setGameReview(lastReport);
+        logTraining(3);
+        setFeedback({ type: 'success', text: `Batch-Analyse fertig: ${gamesList.length} Partien ausgewertet & ins Archiv + Dashboard übernommen!` });
+      }
+    } finally {
+      setBatchScanProgress(null);
+    }
+  };
+
   const handleCopyFen = () => {
     try {
       navigator.clipboard?.writeText(fen);
@@ -2069,7 +2385,7 @@ export default function App() {
     freePlayMode || (mode === 'pgn' && (pgnSubTab === 'analysis' || pgnSubTab === 'blunders'));
 
   return (
-    <div className="min-h-screen salon-bg text-stone-100 flex flex-col">
+    <div className="min-h-screen salon-bg text-stone-100 flex flex-col pb-16 md:pb-0">
       {/* KOMPAKTER STICKY HEADER (Gesamt-App: Eröffnungen + Strategie + Endspiel) */}
       <header className="sticky top-0 z-40 border-b border-amber-900/25 bg-[#110e0b]/96 px-3 sm:px-4 py-2.5 shadow-[0_4px_24px_rgba(0,0,0,0.45)]">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
@@ -2572,7 +2888,7 @@ export default function App() {
               Drehen
             </button>
 
-            {!freePlayMode && mode === 'sparring' && (
+            {!freePlayMode && mode === 'sparring' && !sparringExam?.active && (
               <button
                 onClick={() => setSparringHintLevel((lvl) => (lvl + 1) % 3)}
                 className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
@@ -2652,6 +2968,7 @@ export default function App() {
               bpScore={bpScore}
               gameArchive={gameArchive}
               openingStats={openingStats}
+              activityLog={activityLog}
               onNavigate={(target) => handleSwitchMode(target)}
               onOpenOpeningPack={handleOpenOpeningPack}
               onOpenOpeningDrills={handleOpenOpeningDrills}
@@ -2685,6 +3002,14 @@ export default function App() {
               sparringHintLevel={sparringHintLevel}
               syzygyResult={syzygyResult}
               onLoadCustomFen={handleLoadCustomFen}
+              onOpenBoardEditor={() => setBoardEditorOpen(true)}
+              sparringClockPreset={sparringClockPreset}
+              setSparringClockPreset={setSparringClockPreset}
+              clockWhiteSec={clockWhiteSec}
+              clockBlackSec={clockBlackSec}
+              sparringExam={sparringExam}
+              onStartSparringExam={handleStartSparringExam}
+              onStopSparringExam={handleStopSparringExam}
               moveHistory={moveHistory}
               smartWinReady={
                 currentSparring.goalType === 'win' &&
@@ -2723,6 +3048,19 @@ export default function App() {
               handleQuizOptionClick={handleQuizOptionClick}
               setShowQuizHint={setShowQuizHint}
               onOpenOpeningPack={handleOpenOpeningPack}
+              quizSubMode={quizSubMode}
+              setQuizSubMode={setQuizSubMode}
+              candidateMode={candidateMode}
+              setCandidateMode={setCandidateMode}
+              candidateSquares={candidateSquares}
+              onClearCandidates={() => setCandidateSquares([])}
+              vizDrills={VISUALIZATION_DRILLS}
+              vizIndex={vizIndex}
+              setVizIndex={setVizIndex}
+              vizAnswered={vizAnswered}
+              onVizAnswer={handleVizAnswer}
+              onPlayVizSequence={handlePlayVizSequence}
+              onStartMiniWoodpecker={handleStartMiniWoodpecker}
             />
           )}
 
@@ -2738,7 +3076,26 @@ export default function App() {
               onBpAnswer={(optKey) => {
                 const isSafe = currentBp.safeOption === optKey;
                 setBpAnswered(optKey);
+                logTraining(1);
                 setBpScore((s) => ({ right: s.right + (isSafe ? 1 : 0), total: s.total + 1 }));
+                if (survivalMode) {
+                  if (isSafe) {
+                    setSurvivalStreak((s) => {
+                      const next = s + 1;
+                      if (next > survivalBest) {
+                        setSurvivalBest(next);
+                        try { localStorage.setItem(LS_SURVIVAL_BEST, String(next)); } catch {}
+                      }
+                      return next;
+                    });
+                  } else {
+                    setSurvivalLives((l) => {
+                      const next = l - 1;
+                      if (next <= 0) setSurvivalOver(true);
+                      return Math.max(0, next);
+                    });
+                  }
+                }
               }}
               bpScore={bpScore}
               bpTimerOn={bpTimerOn}
@@ -2747,7 +3104,23 @@ export default function App() {
                 setBpTimeLeft(15);
               }}
               bpTimeLeft={bpTimeLeft}
-              solitaireGames={SOLITAIRE_GAMES}
+              survivalMode={survivalMode}
+              survivalLives={survivalLives}
+              survivalStreak={survivalStreak}
+              survivalBest={survivalBest}
+              survivalOver={survivalOver}
+              onToggleSurvival={handleToggleSurvival}
+              onRestartSurvival={handleRestartSurvival}
+              solitaireGames={allSolitaireGames}
+              onLoadCustomSolitairePgn={handleLoadCustomSolitairePgn}
+              coordActive={coordActive}
+              coordTimeLeft={coordTimeLeft}
+              coordTarget={coordTarget}
+              coordScore={coordScore}
+              coordBest={coordBest}
+              coordFeedback={coordFeedback}
+              onStartCoordSprint={handleStartCoordSprint}
+              onStopCoordSprint={handleStopCoordSprint}
               currentSolitaire={currentSolitaire}
               setSelectedSolitaireId={setSelectedSolitaireId}
               solPoints={solPoints}
@@ -2797,6 +3170,8 @@ export default function App() {
               isFetchingGames={isFetchingGames}
               fetchError={fetchError}
               onFetchGames={handleFetchGames}
+              onBatchScanFetchedGames={handleBatchScanFetchedGames}
+              batchScanProgress={batchScanProgress}
               onSelectFetchedGame={(g) => {
                 setScanPgnInput(g.pgn);
                 setScanSide(g.userSide);
@@ -2887,10 +3262,55 @@ export default function App() {
               onSparFromCurrentPosition={(title) =>
                 handleStartCustomSparring(fen, boardOrientation, title)
               }
+              pawnStructures={PAWN_STRUCTURES}
+              bookNotes={bookNotes}
+              onSaveBookNote={handleSaveBookNote}
             />
           )}
         </div>
       </main>
+      )}
+
+      {/* MOBILE BOTTOM-NAVIGATION (Daumen-Zone auf Smartphones < 768px) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#110e0b]/98 border-t border-amber-900/35 px-1 py-1.5 shadow-[0_-6px_24px_rgba(0,0,0,0.65)]">
+        <div className="grid grid-cols-7 gap-0.5">
+          {[
+            { id: 'dashboard', label: 'Heute', icon: Target },
+            { id: 'openings', label: 'Eröffn.', icon: Compass },
+            { id: 'sparring', label: 'Sparring', icon: Swords },
+            { id: 'quiz', label: 'Quiz', icon: Brain },
+            { id: 'drills', label: 'Drills', icon: Zap },
+            { id: 'pgn', label: 'Partien', icon: Search },
+            { id: 'book', label: 'Buch', icon: BookOpen }
+          ].map((nav) => {
+            const Icon = nav.icon;
+            const active = mode === nav.id;
+            return (
+              <button
+                key={nav.id}
+                onClick={() => handleSwitchMode(nav.id)}
+                className={`flex flex-col items-center justify-center py-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                  active ? 'text-amber-300 bg-amber-500/15' : 'text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                <Icon className="w-4 h-4 mb-0.5" />
+                <span className="truncate max-w-full px-0.5">{nav.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* VISUELLER STELLUNGS-EDITOR MODAL */}
+      {boardEditorOpen && (
+        <BoardEditorModal
+          initialFen={fen}
+          onClose={() => setBoardEditorOpen(false)}
+          onApplyFen={(customFen, sideChoice) => {
+            setBoardEditorOpen(false);
+            handleStartCustomSparring(customFen, sideChoice, 'Eigene Editor-Stellung');
+          }}
+        />
       )}
 
       {/* UNTERVERWANDLUNGS-MODAL */}
