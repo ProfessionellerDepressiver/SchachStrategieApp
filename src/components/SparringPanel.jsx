@@ -46,7 +46,11 @@ const SparringPanel = memo(function SparringPanel({
   clockBlackSec,
   sparringExam,
   onStartSparringExam,
-  onStopSparringExam
+  onStopSparringExam,
+  ownGameEndgames,
+  onStartOwnGameSparring,
+  sparringMedals,
+  sparringPrecision
 }) {
   const [listOpen, setListOpen] = useState(false);
   const [fenOpen, setFenOpen] = useState(false);
@@ -107,6 +111,20 @@ const SparringPanel = memo(function SparringPanel({
             <button onClick={onStopSparringExam} className="px-2.5 py-1 rounded-lg bg-stone-900 border border-stone-700 text-stone-200 font-bold cursor-pointer">
               Prüfung beenden
             </button>
+          )}
+        </div>
+      )}
+
+      {(sparringMedals || sparringPrecision !== null) && (
+        <div className="p-2.5 rounded-xl bg-stone-950 border border-stone-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-stone-400 font-bold">Abzeichen:</span>
+            <span className={`px-2 py-0.5 rounded font-bold border ${sparringDone.length >= 5 ? 'bg-amber-950/60 border-amber-700 text-amber-300' : 'bg-stone-900 border-stone-800 text-stone-500'}`}>🥉 Bronze ({Math.min(5, sparringDone.length)}/5)</span>
+            <span className={`px-2 py-0.5 rounded font-bold border ${sparringDone.length >= 15 ? 'bg-stone-700/60 border-stone-400 text-stone-100' : 'bg-stone-900 border-stone-800 text-stone-500'}`}>🥈 Silber ({Math.min(15, sparringDone.length)}/15)</span>
+            <span className={`px-2 py-0.5 rounded font-bold border ${sparringMedals?.goldExam ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-stone-900 border-stone-800 text-stone-500'}`}>🥇 Gold {sparringMedals?.goldExam ? '✓' : '(5er-Prüfung)'}</span>
+          </div>
+          {sparringPrecision !== null && (
+            <span className="px-2 py-0.5 rounded bg-emerald-950/50 border border-emerald-500/40 text-emerald-300 font-mono font-bold">Präzision: {sparringPrecision}%</span>
           )}
         </div>
       )}
@@ -389,6 +407,20 @@ const SparringPanel = memo(function SparringPanel({
             )}
           </button>
         </div>
+
+        {ownGameEndgames && ownGameEndgames.length > 0 && onStartOwnGameSparring && (
+          <div className="p-2.5 rounded-xl bg-cyan-950/25 border border-cyan-500/35 space-y-1.5">
+            <div className="text-[11px] font-bold text-cyan-300">Aus deinen eigenen Partien ({ownGameEndgames.length} verpatzte Endspiele / Vorteile)</div>
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+              {ownGameEndgames.slice(0, 6).map((eg) => (
+                <button key={eg.id} onClick={() => onStartOwnGameSparring(eg)} className="shrink-0 px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-cyan-950/60 border border-cyan-700/40 text-left text-[11px] cursor-pointer">
+                  <div className="font-bold text-stone-100">{eg.title}</div>
+                  <div className="text-[10px] text-cyan-300">{eg.subtitle}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {listOpen && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">

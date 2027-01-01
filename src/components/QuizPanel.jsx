@@ -14,7 +14,9 @@ import {
   SlidersHorizontal,
   Eye,
   Brain,
-  Play
+  Play,
+  Scale,
+  Globe
 } from 'lucide-react';
 
 const QuizPanel = memo(function QuizPanel({
@@ -52,7 +54,18 @@ const QuizPanel = memo(function QuizPanel({
   vizAnswered,
   onVizAnswer,
   onPlayVizSequence,
-  onStartMiniWoodpecker
+  onStartMiniWoodpecker,
+  evalDrills,
+  evalIndex,
+  setEvalIndex,
+  evalAnswered,
+  onEvalAnswer,
+  woodpeckerHistory,
+  lichessPuzzle,
+  lichessLoading,
+  lichessErr,
+  onLoadLichessDaily,
+  onCloseLichessDaily
 }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const srsInfo = quizSrs[currentQuiz.id];
@@ -89,17 +102,66 @@ const QuizPanel = memo(function QuizPanel({
   return (
     <div className="salon-card rounded-2xl p-4 sm:p-5 space-y-3.5 text-xs">
       {setQuizSubMode && (
-        <div className="grid grid-cols-2 gap-1.5 border-b border-stone-800 pb-3">
-          <button onClick={() => setQuizSubMode('plan')} className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${quizSubMode !== 'viz' ? 'bg-amber-500 text-stone-950 shadow' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'}`}>
-            <Brain className="w-3.5 h-3.5" /> Plan-Quiz &amp; Woodpecker ({totalQuizCount})
+        <div className="grid grid-cols-3 gap-1.5 border-b border-stone-800 pb-3">
+          <button onClick={() => setQuizSubMode('plan')} className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition ${quizSubMode === 'plan' ? 'bg-amber-500 text-stone-950 shadow' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'}`}>
+            <Brain className="w-3.5 h-3.5" /> Plan-Quiz ({totalQuizCount})
           </button>
-          <button onClick={() => setQuizSubMode('viz')} className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${quizSubMode === 'viz' ? 'bg-indigo-600 text-white shadow' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'}`}>
-            <Eye className="w-3.5 h-3.5" /> Kopf-Rechnen ({vizDrills?.length || 0})
+          <button onClick={() => setQuizSubMode('viz')} className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition ${quizSubMode === 'viz' ? 'bg-indigo-600 text-white shadow' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'}`}>
+            <Eye className="w-3.5 h-3.5" /> Kopf ({vizDrills?.length || 0})
+          </button>
+          <button onClick={() => setQuizSubMode('eval')} className={`py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition ${quizSubMode === 'eval' ? 'bg-emerald-600 text-white shadow' : 'bg-stone-800 text-stone-300 hover:bg-stone-700'}`}>
+            <Scale className="w-3.5 h-3.5" /> Schätzer ({evalDrills?.length || 0})
           </button>
         </div>
       )}
 
-      {quizSubMode === 'viz' && currentViz ? (
+      {quizSubMode === 'eval' && evalDrills?.length > 0 ? (
+        (() => {
+          const curEval = evalDrills[evalIndex % evalDrills.length];
+          const choices = [
+            { id: 'w_win', label: '++ Klar Weiß (> +2.0)' },
+            { id: 'w_edge', label: '+ Leicht Weiß (+0.7..+1.9)' },
+            { id: 'eq', label: '= Ausgeglichen (-0.6..+0.6)' },
+            { id: 'b_edge', label: '- Leicht Schwarz (-0.7..-1.9)' },
+            { id: 'b_win', label: '-- Klar Schwarz (< -2.0)' }
+          ];
+          return (
+            <div className="p-4 rounded-xl bg-stone-950 border border-emerald-500/40 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">Stellungs-Schätzer #{(evalIndex % evalDrills.length) + 1} / {evalDrills.length}</span>
+                <div className="flex items-center gap-1">
+                  <button onClick={() => setEvalIndex((i) => (i - 1 + evalDrills.length) % evalDrills.length)} className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer"><ChevronLeft className="w-4 h-4" /></button>
+                  <button onClick={() => setEvalIndex((i) => (i + 1) % evalDrills.length)} className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 cursor-pointer"><ChevronRight className="w-4 h-4" /></button>
+                </div>
+              </div>
+              <div className="text-sm font-extrabold text-white">{curEval.title}</div>
+              <p className="text-xs text-stone-400">Wie schätzt du diese Stellung objektiv OHNE Engine ein?</p>
+              <div className="space-y-1.5">
+                {choices.map((ch) => {
+                  const picked = evalAnswered === ch.id;
+                  const isRight = curEval.answer === ch.id;
+                  let cls = 'bg-stone-900 border-stone-700 hover:border-emerald-400 text-stone-100';
+                  if (evalAnswered) cls = isRight ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200' : picked ? 'bg-rose-950/60 border-rose-500 text-rose-200' : 'bg-stone-900/50 border-stone-800 text-stone-500';
+                  return (
+                    <button key={ch.id} disabled={Boolean(evalAnswered)} onClick={() => onEvalAnswer && onEvalAnswer(curEval, ch.id)} className={`w-full text-left px-3 py-2 rounded-xl border text-xs sm:text-sm font-bold cursor-pointer disabled:cursor-default transition ${cls}`}>
+                      {ch.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {evalAnswered && (
+                <div className="p-3 rounded-xl bg-stone-900 border border-stone-700 space-y-2">
+                  <div className="font-mono font-extrabold text-amber-300 text-xs">Objektive Bewertung: {curEval.trueEval}</div>
+                  <p className="text-xs sm:text-sm text-stone-200 leading-relaxed">{curEval.explanation}</p>
+                  <div className="flex justify-end">
+                    <button onClick={() => setEvalIndex((i) => (i + 1) % evalDrills.length)} className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold cursor-pointer">Nächste Stellung →</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()
+      ) : quizSubMode === 'viz' && currentViz ? (
         <div className="space-y-4">
           <div className="p-4 rounded-xl bg-stone-950 border border-indigo-500/40 space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -187,6 +249,43 @@ const QuizPanel = memo(function QuizPanel({
           </button>
         </div>
       </div>
+
+      {(woodpeckerHistory?.length > 0 || onLoadLichessDaily) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-stone-950 border border-stone-800 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {woodpeckerHistory?.length > 0 ? (
+              <>
+                <span className="text-stone-400 font-bold">Zyklen:</span>
+                {woodpeckerHistory.slice(-4).map((h, i) => (
+                  <span key={i} className="px-1.5 py-0.5 rounded bg-stone-900 border border-stone-700 font-mono text-amber-300">
+                    #{h.cycle}: {Math.floor((h.sec || 0) / 60)}:{String((h.sec || 0) % 60).padStart(2, '0')}
+                  </span>
+                ))}
+              </>
+            ) : (
+              <span className="text-stone-500">Woodpecker-Historie startet nach Zyklus #1</span>
+            )}
+          </div>
+          {onLoadLichessDaily && (
+            <button onClick={lichessPuzzle ? onCloseLichessDaily : onLoadLichessDaily} disabled={lichessLoading} className="px-2.5 py-1 rounded-lg bg-sky-950/60 hover:bg-sky-900 border border-sky-500/45 text-sky-200 font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50">
+              <Globe className="w-3.5 h-3.5" /> {lichessLoading ? 'Lädt…' : lichessPuzzle ? 'Lichess-Puzzle schließen' : 'Lichess-Tagespuzzle'}
+            </button>
+          )}
+        </div>
+      )}
+      {lichessErr && <div className="p-2 rounded-lg bg-rose-950/50 border border-rose-500/40 text-rose-200 text-[11px]">{lichessErr}</div>}
+      {lichessPuzzle && (
+        <div className="p-3.5 rounded-xl bg-sky-950/40 border border-sky-400/50 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="font-extrabold text-sky-200">Lichess-Tagespuzzle ({lichessPuzzle.rating} Elo)</span>
+            <span className="text-[11px] text-sky-300 font-bold">{lichessPuzzle.side === 'white' ? '⬜ Weiß am Zug' : '⬛ Schwarz am Zug'}</span>
+          </div>
+          <p className="text-xs text-sky-100">
+            Ziehe die Lösung direkt auf dem Brett! (Schritt {lichessPuzzle.step || 0}/{lichessPuzzle.solution.length})
+            {lichessPuzzle.themes?.length > 0 ? ` • Themen: ${lichessPuzzle.themes.join(', ')}` : ''}
+          </p>
+        </div>
+      )}
 
       {/* AKTIVE AUFGABE DIREKT IM BLICKFELD (keine scrollende Wand davor!) */}
       <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3">

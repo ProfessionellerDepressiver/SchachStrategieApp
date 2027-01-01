@@ -172,6 +172,12 @@ const OpeningDrillView = ({
   const [sandboxGame, setSandboxGame] = useState(null);
 
   const [showPgnModal, setShowPgnModal] = useState(false);
+  const [postBookMode, setPostBookMode] = useState(false);
+  const [lineAddOpen, setLineAddOpen] = useState(false);
+  const [lineAddMoves, setLineAddMoves] = useState('');
+  const [lineAddLabel, setLineAddLabel] = useState('');
+  const [lineAddNote, setLineAddNote] = useState('');
+  const [lineAddErr, setLineAddErr] = useState('');
   const [pgnTitle, setPgnTitle] = useState('');
   const [pgnSide, setPgnSide] = useState('white');
   const [pgnInput, setPgnInput] = useState('');
@@ -411,20 +417,20 @@ const OpeningDrillView = ({
         return;
       }
       const calc = (list) => {
-        let mastered = 0;
-        let due = 0;
-        let errors = 0;
+        let mastered = 0, due = 0, errors = 0, rusty = 0;
+        const FOURTEEN_DAYS = 14 * 86400000;
         for (let i = 0; i < list.length; i++) {
           const rec = srProgress[list[i].id];
-          if (!rec) {
-            due++;
-          } else {
+          if (!rec) due++;
+          else {
             if (rec.mastered) mastered++;
             if (isDrillUnsuccessful(rec)) errors++;
             if (rec.dueAt <= now) due++;
+            const lastTs = rec.lastReviewedAt || (rec.dueAt ? rec.dueAt - 86400000 : 0);
+            if (rec.mastered && lastTs > 0 && now - lastTs > FOURTEEN_DAYS) rusty++;
           }
         }
-        return { total: list.length, mastered, due, errors };
+        return { total: list.length, mastered, due, errors, rusty };
       };
       stats[p.id] = {
         chains: calc(getPackDrills(p.id, 'chains')),
@@ -959,6 +965,7 @@ const OpeningDrillView = ({
       const nextCursor = stepCursor + 1;
       if (nextCursor >= activeDrill.steps.length) {
         setDrillPhase('complete');
+      if (postBookMode) setAnalysisOpen(true);
         setSessionCompletedIds((prev) => (prev.includes(activeDrill.id) ? prev : [...prev, activeDrill.id]));
         if (!hadMistakeOnCurrent) {
           setSrProgress((prev) => ({
@@ -1233,6 +1240,30 @@ const OpeningDrillView = ({
     } catch (e) {
       setPgnError(e.message || 'Fehler beim Einlesen der PGN.');
     }
+  };
+
+  const handleAddLineToActivePack = () => {
+    if (!activePack) return;
+    const raw = (lineAddMoves || '').trim();
+    if (!raw) { setLineAddErr('Bitte Zugfolge eingeben (z. B. 1. e4 c5 2. Nf3 d6 3. d4 cxd4).'); return; }
+    const g = new Chess();
+    try { g.loadPgn(raw); } catch {
+      const tokens = raw.replace(/\d+\.\.\.?/g, ' ').split(/\s+/).filter(Boolean);
+      for (const tk of tokens) {
+        try { if (!g.move(tk)) { setLineAddErr(`Ungültiger Zug: ${tk}`); return; } }
+        catch { setLineAddErr(`Ungültiger Zug: ${tk}`); return; }
+      }
+    }
+    const moves = g.history();
+    if (moves.length < 3) { setLineAddErr('Mindestens 3 Halbzüge benötigt.'); return; }
+    const newLine = { kind: 'sideline', label: (lineAddLabel || '').trim() || `Eigene Linie (${moves.slice(-2).join(' ')})`, note: (lineAddNote || '').trim() || 'Eigene gespeicherte Variante.', moves };
+    setCustomPacks((prev) => {
+      if (prev.some((p) => p.id === activePack.id)) {
+        return prev.map((p) => (p.id === activePack.id ? { ...p, lines: [newLine, ...(p.lines || [])] } : p));
+      }
+      return [{ id: `custom-ext-${activePack.id}`, name: `${activePack.name} (Eigene Ergänzungen)`, eco: activePack.eco || 'MY', side: activePack.side, isCustom: true, minDeviationPly: activePack.side === 'white' ? 1 : 2, description: `Deine eigenen Nebenvarianten zu ${activePack.name}.`, lines: [newLine] }, ...prev];
+    });
+    setLineAddMoves(''); setLineAddLabel(''); setLineAddNote(''); setLineAddErr(''); setLineAddOpen(false);
   };
 
   const handleDeleteCustomPack = (packId) => {
@@ -1577,7 +1608,10 @@ const OpeningDrillView = ({
                     ></div>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-stone-400">
-                    <span>Fällig: <strong className="text-amber-400">{st.due}</strong></span>
+                    <span className="flex items-center gap-1.5">
+                      <span>Fällig: <strong className="text-amber-400">{st.due}</strong></span>
+                      {st.rusty > 0 && <span className="px-1.5 py-0.5 rounded bg-orange-950/70 border border-orange-500/40 text-orange-300 text-[10px] font-bold">{st.rusty} eingerostet</span>}
+                    </span>
                     <span>Nicht erfolgreich: <strong className="text-red-400">{st.errors}</strong></span>
                   </div>
 
@@ -1898,7 +1932,27 @@ const OpeningDrillView = ({
             )}
           </div>
           <div>
-            <h2 className="text-base sm:text-lg font-extrabold text-white">{activePack.name}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base sm:text-lg font-extrabold text-white">{activePack.name}</h2>
+              <div className="flex items-center gap-1.5">
+                <button onClick={() => { setPostBookMode((v) => !v); if (!postBookMode && drillPhase === 'complete') setAnalysisOpen(true); }} className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer ${postBookMode ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200' : 'bg-stone-900 border-stone-700 text-stone-400 hover:text-stone-200'}`}>
+                  {postBookMode ? '+2 Züge: AN' : '+2 freie Züge'}
+                </button>
+                <button onClick={() => { setLineAddOpen((o) => !o); setLineAddErr(''); }} className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-stone-900 hover:bg-stone-800 border border-stone-700 text-amber-300 cursor-pointer">+ Linie</button>
+              </div>
+            </div>
+            {lineAddOpen && (
+              <div className="p-2.5 rounded-xl bg-stone-950 border border-amber-700/45 space-y-1.5 text-[11px]">
+                <input type="text" value={lineAddLabel} onChange={(e) => setLineAddLabel(e.target.value)} placeholder="Name der Variante (optional)" className="w-full rounded bg-stone-900 border border-stone-700 px-2 py-1 text-stone-100" />
+                <input type="text" value={lineAddMoves} onChange={(e) => setLineAddMoves(e.target.value)} placeholder="Züge (z. B. 1. e4 c5 2. Nf3 d6 3. Bb5+ Bd7)" className="w-full rounded bg-stone-900 border border-stone-700 px-2 py-1 font-mono text-stone-100" />
+                <input type="text" value={lineAddNote} onChange={(e) => setLineAddNote(e.target.value)} placeholder="Eigene Notiz / Idee (optional)" className="w-full rounded bg-stone-900 border border-stone-700 px-2 py-1 text-stone-100" />
+                {lineAddErr && <div className="text-rose-300 font-semibold">{lineAddErr}</div>}
+                <div className="flex justify-end gap-1.5">
+                  <button onClick={() => setLineAddOpen(false)} className="px-2 py-1 rounded bg-stone-800 text-stone-300 cursor-pointer">Abbrechen</button>
+                  <button onClick={handleAddLineToActivePack} className="px-2.5 py-1 rounded bg-amber-500 text-stone-950 font-extrabold cursor-pointer">Speichern</button>
+                </div>
+              </div>
+            )}
             <p className="text-[11px] text-stone-400">
               {packStats.total} {drillSubMode === 'flashcards' ? 'Einzelstellungen' : 'Ketten-Abfragen'} verfügbar • {packStats.mastered} gemeistert • Du spielst{' '}
               <strong className="text-stone-200">{activePack.side === 'white' ? 'Weiß' : 'Schwarz'}</strong>

@@ -16,7 +16,10 @@ import {
   Layers,
   StickyNote,
   Bookmark,
-  Star
+  Star,
+  BookA,
+  Gamepad2,
+  Sparkles
 } from 'lucide-react';
 
 const BookPanel = memo(function BookPanel({
@@ -39,10 +42,15 @@ const BookPanel = memo(function BookPanel({
   bookNotes,
   onSaveBookNote,
   bookBookmarks,
-  onToggleBookBookmark
+  onToggleBookBookmark,
+  glossaryTerms,
+  recommendedChapterIds,
+  bookPlayAlongMode,
+  setBookPlayAlongMode
 }) {
   const [bookSubTab, setBookSubTab] = useState('chapters');
   const [repFilter, setRepFilter] = useState('all');
+  const [glossarySearch, setGlossarySearch] = useState('');
   const [miniCheckAnswers, setMiniCheckAnswers] = useState({});
   const favoritePackIds = useMemo(() => {
     try {
@@ -278,7 +286,12 @@ const BookPanel = memo(function BookPanel({
             )}
             {repertoireGuide?.length > 0 && (
               <button onClick={() => setBookSubTab('repertoire')} className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${bookSubTab === 'repertoire' ? 'bg-sky-500 text-stone-950' : 'bg-stone-800 text-stone-300'}`}>
-                <Star className="w-3.5 h-3.5" /> Repertoire-Guide
+                <Star className="w-3.5 h-3.5" /> Repertoire
+              </button>
+            )}
+            {glossaryTerms?.length > 0 && (
+              <button onClick={() => setBookSubTab('glossary')} className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${bookSubTab === 'glossary' ? 'bg-emerald-500 text-stone-950' : 'bg-stone-800 text-stone-300'}`}>
+                <BookA className="w-3.5 h-3.5" /> Glossar ({glossaryTerms.length})
               </button>
             )}
           </div>
@@ -318,6 +331,24 @@ const BookPanel = memo(function BookPanel({
           </div>
         )}
 
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {setBookPlayAlongMode && (
+            <button onClick={() => setBookPlayAlongMode((v) => !v)} className={`px-2.5 py-1 rounded-lg text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition ${bookPlayAlongMode ? 'bg-emerald-600 border-emerald-400 text-white shadow' : 'bg-stone-900 border-stone-700 text-stone-300 hover:border-emerald-500/50'}`} title="Stoppt jedes Diagramm vor dem Musterzug – ziehe ihn erst selbst auf dem Brett!">
+              <Gamepad2 className="w-3.5 h-3.5" /> {bookPlayAlongMode ? 'Mitspielen-Modus: AN (Ziehe selbst!)' : 'Mitspielen-Modus: AUS'}
+            </button>
+          )}
+          {recommendedChapterIds?.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 text-[11px]">
+              <span className="text-amber-300 font-bold flex items-center gap-1"><Sparkles className="w-3 h-3" /> Empfohlen:</span>
+              {recommendedChapterIds.map((cid) => {
+                const ch = chapters.find((c) => c.id === cid);
+                if (!ch) return null;
+                return <button key={cid} onClick={() => setSelectedChapterId(cid)} className="px-2 py-0.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/45 text-amber-200 font-bold cursor-pointer">Kap. {ch.number}</button>;
+              })}
+            </div>
+          )}
+        </div>
+
         {(bookBookmarks || []).length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
             <span className="text-amber-300 font-bold shrink-0 flex items-center gap-1">
@@ -355,7 +386,28 @@ const BookPanel = memo(function BookPanel({
         )}
       </div>
 
-      {bookSubTab === 'repertoire' && repertoireGuide?.length > 0 ? (
+      {bookSubTab === 'glossary' && glossaryTerms?.length > 0 ? (
+        <div className="space-y-3 text-xs sm:text-sm text-stone-100">
+          <div className="p-3.5 rounded-xl bg-stone-950 border border-emerald-500/40 space-y-2">
+            <div className="font-extrabold text-emerald-300 flex items-center gap-1.5"><BookA className="w-4 h-4" /> Schach-Strategie-Glossar ({glossaryTerms.length} Schlüsselbegriffe)</div>
+            <input type="text" value={glossarySearch} onChange={(e) => setGlossarySearch(e.target.value)} placeholder="Begriff suchen (z. B. Zugzwang, Isolani, Triangulation, Prophylaxe...)" className="w-full rounded-lg bg-stone-900 border border-stone-700 px-3 py-1.5 text-xs text-stone-100 focus:outline-none focus:border-emerald-400" />
+          </div>
+          <div className="grid grid-cols-1 gap-2">
+            {glossaryTerms.filter((g) => { const q = glossarySearch.trim().toLowerCase(); return !q || `${g.term} ${g.definition}`.toLowerCase().includes(q); }).map((g) => {
+              const ch = chapters.find((c) => c.id === g.chapterId);
+              return (
+                <div key={g.term} className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-amber-300 text-sm">{g.term}</span>
+                    {ch && <button onClick={() => { setSelectedChapterId(ch.id); setBookSubTab('chapters'); }} className="px-2 py-0.5 rounded-md bg-indigo-950/70 hover:bg-indigo-800 border border-indigo-500/40 text-indigo-200 text-[11px] font-bold cursor-pointer shrink-0">Kap. {ch.number} lesen →</button>}
+                  </div>
+                  <p className="text-xs sm:text-sm text-stone-200 leading-relaxed">{g.definition}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : bookSubTab === 'repertoire' && repertoireGuide?.length > 0 ? (
         <div className="space-y-4 text-xs sm:text-sm text-stone-100">
           <div className="p-4 rounded-xl bg-stone-950 border border-sky-500/40 space-y-2.5">
             <div className="font-extrabold text-sky-300 flex items-center gap-1.5">

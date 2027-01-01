@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import { diagnoseMoveError, detectGameThemes } from './deepReviewHelpers';
 import { runFallbackEngine } from '../engine/offlineEngine';
 let _cachedMatcher = null;
 async function getBookMatcher() {
@@ -16,6 +17,18 @@ function parsePgnClocks(pgnText) {
     clocks.push(Number(m[1]) * 3600 + Number(m[2]) * 60 + Math.floor(Number(m[3])));
   }
   return clocks;
+}
+
+export function classifyTimeControl(tcHeader = '') {
+  const s = String(tcHeader || '').trim();
+  if (!s || s === '-' || s === '?') return 'other';
+  const m = s.match(/^(\d+)(?:\+(\d+))?/);
+  if (!m) return 'other';
+  const estSec = Number(m[1]) + Number(m[2] || 0) * 40;
+  if (estSec < 180) return 'bullet';
+  if (estSec < 600) return 'blitz';
+  if (estSec < 1800) return 'rapid';
+  return 'classical';
 }
 
 export function formatClockSec(sec) {
@@ -102,7 +115,7 @@ function detectGamePhase(fen, moveNum) {
   return nonKingPieces <= 6 ? 'endgame' : 'midgame';
 }
 
-function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, isDeep, bookInfo, pgnClocks = []) {
+function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, isDeep, bookInfo, pgnClocks = [], pvMaps = null) {
   const userColor = userSide === 'black' ? 'b' : 'w';
   const replay = new Chess();
 
@@ -196,23 +209,19 @@ function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, use
     }
 
     const plottedEvalWhite = Math.max(-8, Math.min(8, evalsWhite[i + 1] ?? 0));
+    const refutationPv = pvMaps?.refutationPvByPly?.[i + 1] || [];
+    const bestLinePv = pvMaps?.bestLinePvByPly?.[i + 1] || (bestMovesBefore[i] ? [bestMovesBefore[i]] : []);
+    const errorReason = diagnoseMoveError({
+      fenBefore, fenAfter, playedSan: mv.san, bestSan: bestMovesBefore[i] || null,
+      refutationPv, bestLinePv, evalBeforeUser: evalBeforeMover, evalAfterUser: evalAfterMover, classification
+    });
 
     timeline.push({
-      ply: i + 1,
-      moveNum,
-      san: mv.san,
-      from: mv.from,
-      to: mv.to,
-      color: moverColor,
-      evalWhite: Number(plottedEvalWhite.toFixed(1)),
-      fen: fenAfter,
-      fenBefore,
-      drop: Number(drop.toFixed(1)),
-      gain: Number(gain.toFixed(1)),
-      bestMove: bestMovesBefore[i] || null,
-      classification,
-      isBook: isBookPly,
-      openingLabel: plyMeta.openingLabel || null,
+      ply: i + 1, moveNum, san: mv.san, from: mv.from, to: mv.to, color: moverColor,
+      evalWhite: Number(plottedEvalWhite.toFixed(1)), fen: fenAfter, fenBefore,
+      drop: Number(drop.toFixed(1)), gain: Number(gain.toFixed(1)),
+      bestMove: bestMovesBefore[i] || null, refutationPv, bestLinePv, errorReason,
+      classification, isBook: isBookPly, openingLabel: plyMeta.openingLabel || null,
       bookMoves: plyMeta.bookMoves || [],
       clockSec: pgnClocks[i] !== undefined ? pgnClocks[i] : null,
       timeSpentSec: pgnClocks[i] !== undefined && i >= 2 && pgnClocks[i - 2] !== undefined ? Math.max(0, pgnClocks[i - 2] - pgnClocks[i]) : null
@@ -254,22 +263,76 @@ function buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, use
     };
   }
 
+  const firstNonBook = timeline.find((pt) => pt.ply > 0 && !pt.isBook);
+  const outOfBookPly = firstNonBook ? firstNonBook.ply : null;
+  const gameThemes = detectGameThemes(timeline);
+
+  const reasonCounts = { hanging: 0, tactic: 0, missed_win: 0, bad_trade: 0, king_safety: 0, positional: 0 };
+  timeline.forEach((pt) => {
+    if (pt.ply > 0 && pt.color === userColor && pt.errorReason?.code && reasonCounts[pt.errorReason.code] !== undefined) {
+      reasonCounts[pt.errorReason.code]++;
+    }
+  });
+
+  const userEvals = timeline.slice(1).map((pt) => (userColor === 'w' ? pt.evalWhite : -pt.evalWhite));
+  const peakAdvantage = userEvals.length > 0 ? Number(Math.max(...userEvals).toFixed(1)) : 0;
+  const worstDisadvantage = userEvals.length > 0 ? Number(Math.min(...userEvals).toFixed(1)) : 0;
+  const resStr = headers.Result || '*';
+  let userOutcome = 'unknown';
+  if (resStr === '1-0') userOutcome = userColor === 'w' ? 'win' : 'loss';
+  else if (resStr === '0-1') userOutcome = userColor === 'b' ? 'win' : 'loss';
+  else if (resStr === '1/2-1/2') userOutcome = 'draw';
+  const conversionStats = { peakAdvantage, worstDisadvantage, userOutcome };
+
+  const coachMoments = [];
+  const usedPlies = new Set();
+  if (firstNonBook && firstNonBook.ply >= 3 && firstNonBook.ply <= 24) {
+    coachMoments.push({ kind: 'out_of_book', label: 'Eröffnungs-Abweichung', ply: firstNonBook.ply, activeSolve: false });
+    usedPlies.add(firstNonBook.ply);
+  }
+  const bestUserMove = timeline
+    .filter((pt) => pt.ply > 4 && pt.color === userColor && !pt.isBook && ['brilliant', 'great'].includes(pt.classification))
+    .sort((a, b) => b.gain - a.gain)[0];
+  if (bestUserMove && !usedPlies.has(bestUserMove.ply)) {
+    coachMoments.push({ kind: 'best_moment', label: 'Dein Glanzmoment', ply: bestUserMove.ply, activeSolve: false });
+    usedPlies.add(bestUserMove.ply);
+  }
+  const missedWinMove = timeline
+    .filter((pt) => pt.ply > 4 && pt.color === userColor && pt.errorReason?.code === 'missed_win' && pt.bestMove && pt.bestMove !== pt.san)
+    .sort((a, b) => b.drop - a.drop)[0];
+  if (missedWinMove && !usedPlies.has(missedWinMove.ply)) {
+    coachMoments.push({ kind: 'missed_win', label: 'Verpasste Chance', ply: missedWinMove.ply, activeSolve: true });
+    usedPlies.add(missedWinMove.ply);
+  }
+  const topErrors = timeline
+    .filter((pt) => pt.ply > 4 && pt.color === userColor && ['blunder', 'mistake'].includes(pt.classification) && pt.bestMove && pt.bestMove !== pt.san && !usedPlies.has(pt.ply))
+    .sort((a, b) => b.drop - a.drop)
+    .slice(0, 3);
+  topErrors.forEach((pt) => {
+    coachMoments.push({
+      kind: pt.classification === 'blunder' ? 'blunder' : 'mistake',
+      label: pt.classification === 'blunder' ? 'Entscheidender Patzer' : 'Kritischer Fehler',
+      ply: pt.ply,
+      activeSolve: true
+    });
+    usedPlies.add(pt.ply);
+  });
+  coachMoments.sort((a, b) => a.ply - b.ply);
+
   return {
     id: `review-${Date.now()}`,
     analyzedAt: new Date().toLocaleDateString('de-DE'),
-    clockStats,
-    isDeep,
-    userSide,
+    timeControl: headers.TimeControl || '',
+    timeClass: classifyTimeControl(headers.TimeControl || ''),
+    clockStats, conversionStats, reasonCounts, outOfBookPly, gameThemes, coachMoments,
+    isDeep, userSide,
     whiteName: headers.White && headers.White !== '?' ? headers.White : 'Weiß',
     blackName: headers.Black && headers.Black !== '?' ? headers.Black : 'Schwarz',
     result: headers.Result || '*',
     whiteAccuracy: calcAcc(accPoints.w),
     blackAccuracy: calcAcc(accPoints.b),
     opening: bookInfo.opening,
-    counts,
-    phaseBlunders,
-    timeline,
-    blunders
+    counts, phaseBlunders, timeline, blunders
   };
 }
 
@@ -372,6 +435,8 @@ export async function analyzeOwnGameDeep(pgnText, userSide = 'white', stockfishM
 
   const evalsWhite = [];
   const bestMovesBefore = [];
+  const refutationPvByPly = {};
+  const bestLinePvByPly = {};
   const total = fens.length;
 
   try {
@@ -381,8 +446,8 @@ export async function analyzeOwnGameDeep(pgnText, userSide = 'white', stockfishM
         err.isCancelled = true;
         throw err;
       }
-      if (onProgress) onProgress(i + 1, total);
-      const res = await stockfishManager.evaluateFenOnce(fens[i], 10);
+      if (onProgress) onProgress(i + 1, total, 'Pass 1/2');
+      const res = await stockfishManager.evaluateFenOnce(fens[i], 6);
       if (!res || (shouldCancel && shouldCancel())) {
         const err = new Error('DEEP_SCAN_CANCELLED');
         err.isCancelled = true;
@@ -391,7 +456,49 @@ export async function analyzeOwnGameDeep(pgnText, userSide = 'white', stockfishM
       evalsWhite.push(res.numericEval ?? 0);
       if (i < history.length) {
         bestMovesBefore.push(res.bestMove?.san || null);
+        if (res.pvSans?.length > 0) bestLinePvByPly[i + 1] = res.pvSans;
       }
+      if (i > 0 && res.pvSans?.length > 0) refutationPvByPly[i] = res.pvSans;
+    }
+
+    const swingCandidates = [];
+    for (let i = 0; i < history.length; i++) {
+      const mover = history[i].color;
+      const beforeM = mover === 'w' ? evalsWhite[i] : -evalsWhite[i];
+      const afterM = mover === 'w' ? evalsWhite[i + 1] : -evalsWhite[i + 1];
+      const swing = Math.max(0, beforeM - afterM);
+      if (swing >= 0.85) swingCandidates.push({ ply: i + 1, swing });
+    }
+    swingCandidates.sort((a, b) => b.swing - a.swing);
+    const criticalPlies = swingCandidates.slice(0, 8).map((c) => c.ply);
+
+    for (let k = 0; k < criticalPlies.length; k++) {
+      if (shouldCancel && shouldCancel()) {
+        const err = new Error('DEEP_SCAN_CANCELLED');
+        err.isCancelled = true;
+        throw err;
+      }
+      const ply = criticalPlies[k];
+      if (onProgress) onProgress(k + 1, criticalPlies.length, 'Pass 2/2 (T12)');
+
+      const resBefore = await stockfishManager.evaluateFenOnce(fens[ply - 1], 12);
+      if (!resBefore || (shouldCancel && shouldCancel())) {
+        const err = new Error('DEEP_SCAN_CANCELLED');
+        err.isCancelled = true;
+        throw err;
+      }
+      evalsWhite[ply - 1] = resBefore.numericEval ?? evalsWhite[ply - 1];
+      if (resBefore.bestMove?.san) bestMovesBefore[ply - 1] = resBefore.bestMove.san;
+      if (resBefore.pvSans?.length > 0) bestLinePvByPly[ply] = resBefore.pvSans;
+
+      const resAfter = await stockfishManager.evaluateFenOnce(fens[ply], 12);
+      if (!resAfter || (shouldCancel && shouldCancel())) {
+        const err = new Error('DEEP_SCAN_CANCELLED');
+        err.isCancelled = true;
+        throw err;
+      }
+      evalsWhite[ply] = resAfter.numericEval ?? evalsWhite[ply];
+      if (resAfter.pvSans?.length > 0) refutationPvByPly[ply] = resAfter.pvSans;
     }
   } finally {
     stockfishManager.endBatchMode();
@@ -399,7 +506,10 @@ export async function analyzeOwnGameDeep(pgnText, userSide = 'white', stockfishM
 
   const { detectOpeningForGame } = await getBookMatcher();
   const bookInfo = detectOpeningForGame(history, headers);
-  return buildReportFromEvals(headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, true, bookInfo, parsePgnClocks(pgnText));
+  return buildReportFromEvals(
+    headers, history, evalsWhite, bestMovesBefore, userSide, maxPuzzles, true, bookInfo,
+    parsePgnClocks(pgnText), { refutationPvByPly, bestLinePvByPly }
+  );
 }
 
 // Ergänzt ältere gespeicherte Game-Reviews aus dem Archiv nachträglich um echte Buchzüge & Eröffnungsnamen

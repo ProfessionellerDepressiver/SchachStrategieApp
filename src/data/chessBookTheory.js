@@ -687,5 +687,202 @@ export const CHESS_BOOK_CHAPTERS = [
       'Nutze den 2-Sekunden-Check (Schachs, Schlagzüge, hängende Figuren) bevor du den Zug loslässt.',
       'Prüfe nach jeder Sitzung im Tab „Partien“ deine Zeitnot-Diagnose für die letzten 10 Spiele!'
     ]
+  },
+  {
+    id: 'ch-13-exchange-sacrifices',
+    number: 13,
+    area: 'Meister-Konzepte',
+    title: 'Qualitätsopfer & Positionelle Initiative',
+    authors: 'Petrosjan • Kasparow • Gelfand',
+    readingTime: '6 Min.',
+    coversTabs: ['Plan-Quiz', 'Eröffnungen', 'Drills'],
+    intro:
+      'Auf dem Weg über 1800 Elo trennt eine Idee Amateure von echten Turnierspielern: Ein Turm ist NICHT immer mehr wert als ein Läufer oder Springer! Ein positionelles Qualitätsopfer für zerstörte Königsdeckung, ewige Vorposten oder einen unaufhaltsamen Freibauern kann eine Partie strategisch sofort entscheiden.',
+    sections: [
+      {
+        heading: '13.1 Das klassische Sizilianische Qualitätsopfer (...Txc3!)',
+        body: 'In Sizilianischen Stellungen mit langer weißer Rochade ist ...Txc3! das berühmteste positionelle Opfer der Schachgeschichte. Schwarz opfert 2 Materialpunkte, zertrümmert dafür den Bauernwall vor dem weißen König, eliminiert den wichtigsten Verteidiger c3 und übernimmt dauerhaft die dunklen Felder.',
+        keyTakeaway:
+          'Ein Qualitätsopfer funktioniert fast immer, wenn du (1) mindestens einen Bauern dazu gewinnst, (2) die gegnerische Königsstellung oder Struktur dauerhaft zerstörst und (3) keine offenen Linien für die gegnerischen Türme existieren!',
+        diagram: {
+          title: 'Muster-Diagramm: Das Drachen-Qualitätsopfer (1... Txc3!)',
+          fen: '2rq1rk1/pp1nppbp/3p1np1/8/3NP3/2N1BP2/PPPQ2PP/2KR1B1R b - - 2 12',
+          moves: ['Rxc3', 'Qxc3', 'Ne5', 'Kb1'],
+          moveNotes: [
+            '1... Txc3! – Petrosjan- und Kasparow-Stil: Eliminiert den starken Springer c3 und zerreißt die weiße Koordination!',
+            'Schlägt Weiß mit bxc3, bleiben c3/a2 ewige Ruinen; nach Dxc3 übernimmt Schwarz sofort die dunklen Felder.',
+            'Se5! zentralisiert den Springer mit Tempo und bereitet ...d5 oder Druck auf c4 vor.',
+            'Schwarz hat langfristige Kompensation, starken Läufer g7 und einfaches, druckvolles Spiel.'
+          ],
+          caption: 'Für nur eine Qualität übernimmt Schwarz die dauerhafte Initiative gegen den langen weißen König.'
+        }
+      },
+      {
+        heading: '13.2 Wann du die Qualität NICHT opfern darfst',
+        body: 'Prüfe vor jedem Qualitätsopfer nüchtern: Bekommt der Gegner sofort offene Linien für seine beiden Türme? Wenn seine Türme ungehindert auf der 7. Reihe einbrechen können, verpufft deine Kompensation. Geschlossene Strukturen und blockierte Zentren sind hingegen das Paradies für Leichtfiguren.',
+        keyTakeaway: 'Türme lieben offene Linien – opfere eine Qualität nur dann, wenn die gegnerischen Türme kaum Einbruchsfelder haben!'
+      }
+    ],
+    mistakeDiagram: {
+      title: '1500er-Fehler: Langsames 1... a6? erlaubt Weiß den freien Königssturm',
+      fen: '2rq1rk1/pp1nppbp/3p1np1/8/3NP3/2N1BP2/PPPQ2PP/2KR1B1R b - - 2 12',
+      moves: ['a6', 'g4', 'Ne5', 'h4'],
+      caption: 'Bei entgegengesetzten Rochaden zählt jedes Tempo: Passives ...a6? schenkt Weiß den entscheidenden Zug für g4-h4-h5!'
+    },
+    practiceLinks: { quizCategory: 'Manöver & Opfer', sparringGroup: 'Struktur-Sparring', openingPackId: 'sicilian-dragon-black', openingPackLabel: 'Sizilianischer Drache (...Txc3!)' },
+    miniCheck: {
+      question: 'Welche Bedingung macht ein positionelles Qualitätsopfer besonders stark?',
+      options: [
+        { id: 'a', text: 'Viele offene Linien, auf denen die gegnerischen Türme sofort eindringen können', correct: false },
+        { id: 'b', text: 'Dauerhafte Kontrolle über einen Farbkomplex, zerstörte Struktur & fehlende Einbruchslinien für gegnerische Türme', correct: true },
+        { id: 'c', text: 'Wenn alle eigenen Leichtfiguren bereits abgetauscht sind', correct: false }
+      ],
+      explanation: 'Genau! Ohne offene Einbruchslinien sind die gegnerischen Türme oft hilflos gegen einen dominanten Springer/Läufer + Bauern.'
+    },
+    checklist: [
+      'Frage dich bei jedem Angriff gegen lange Rochade: Zerstört ...Txc3 die Verteidigung dauerhaft?',
+      'Prüfe immer: Welche offenen Linien haben die gegnerischen Türme nach dem Opfer?',
+      'Kombiniere Qualitätsopfer mit starken Vorposten und gedeckten Freibauern.'
+    ]
+  },
+  {
+    id: 'ch-14-endgame-transitions',
+    number: 14,
+    area: 'Strategische Entscheidungen',
+    title: 'Übergang ins Endspiel: Wann abtauschen, wann nicht?',
+    authors: 'Capablanca • Smyslow • Silman',
+    readingTime: '6 Min.',
+    coversTabs: ['Plan-Quiz', 'Endspiel-Sparring', 'Eigene Partien'],
+    intro:
+      'Die meisten Partien werden nicht durch ein spektakuläres Matt entschieden, sondern durch EINE einzige Entscheidung in Zug 20–35: „Soll ich jetzt die Damen (oder die letzte Leichtfigur) abtauschen?“ Wer den richtigen Übergang ins Endspiel beherrscht, gewinnt mühelos gegen stärkere Gegner.',
+    sections: [
+      {
+        heading: '14.1 Die goldene Frage: Wer profitiert vom Damentausch?',
+        body: 'Stell dir vor jedem Abtausch das Brett OHNE die abgetauschten Figuren vor! Tausche ab, wenn (1) du Material vorne bist, (2) dein Gegner eine permanente Bauernschwäche hat (z. B. Isolani d4 oder Doppelbauern), (3) dein König im Endspiel aktiver steht oder (4) dein Gegner gefährlichen Angriff hat.',
+        keyTakeaway: 'Spiele gegen einen Isolani IMMER auf Abtausch – mit einem Isolani behalte möglichst viele Figuren für den Angriff!',
+        diagram: {
+          title: 'Muster-Diagramm: Gegen den Isolani Figuren abtauschen (1... Sb4!)',
+          fen: 'r1bq1rk1/pp2bppp/2n1pn2/8/3P4/2NB1N2/PP2QPPP/R1BR2K1 b - - 2 11',
+          moves: ['Nb4', 'Bb1', 'b6', 'a3', 'Nbd5'],
+          moveNotes: [
+            '1... Sb4! jagt sofort den gefährlichsten weißen Angreifer (Ld3) oder erzwingt seinen Rückzug.',
+            'Weiß weicht nach b1 aus, um den Läufer zu behalten.',
+            '...b6 bereitet ...Lb7 mit totaler Kontrolle über das Blockadefeld d5 vor.',
+            'Weiß vertreibt den Springer – genau dorthin, wo Schwarz ihn haben will!',
+            '5... Sbd5! – Traum-Blockade vor dem Isolani: Jetzt tauscht Schwarz systematisch ins gewonnene Endspiel ab.'
+          ],
+          caption: 'Jeder abgetauschte Angreifer macht den Isolani d4 schwächer und das schwarze Endspiel besser.'
+        }
+      },
+      {
+        heading: '14.2 Der forcierte Übergang ins gewonnene Bauernendspiel',
+        body: 'Das sicherste Mittel, eine gewonnene Stellung ohne Gegenspiel zu beenden, ist die forcierte Vereinfachung in ein reines Bauernendspiel – aber NUR, nachdem du das Bauernendspiel konkret bis zum Ende durchgerechnet hast! Ein falsch berechnetes Bauernendspiel ist oft unwiderruflich verloren.',
+        keyTakeaway: 'Rechne jeden Übergang in ein reines Bauernendspiel wie eine Taktik-Kombination komplett bis zur Umwandlung aus!',
+        diagram: {
+          title: 'Muster-Diagramm: Forcierter Damentausch (1. De8+!)',
+          fen: '6k1/6p1/5p1p/1p1q4/1P6/P3QP2/6PP/6K1 w - - 0 35',
+          moves: ['Qe8+', 'Kh7', 'Qe4+', 'Qxe4', 'fxe4'],
+          moveNotes: [
+            '1. De8+! zwingt den schwarzen König auf die unglückliche Diagonale h7-b1.',
+            'Kh7 ist der einzige Zug.',
+            '2. De4+! – ein tödliches Zwischenschach, das den Damentausch erzwingt.',
+            'Schwarz hat keine Wahl und muss tauschen.',
+            '3. fxe4! – Weiß geht mit gesundem Mehrbauern und 2-gegen-1-Mehrheit am Damenflügel ins leicht gewonnene Bauernendspiel.'
+          ],
+          caption: 'Statt schwarz Dauerschach zu erlauben, beendet 1. De8+! + 2. De4+! jedes Gegenspiel sofort.'
+        }
+      }
+    ],
+    mistakeDiagram: {
+      title: '1500er-Fehler: Passives 1. Kf2? lässt Gegenspiel zu',
+      fen: '6k1/6p1/5p1p/1p1q4/1P6/P3QP2/6PP/6K1 w - - 0 35',
+      moves: ['Kf2', 'Qa2+', 'Kg3', 'Qd5'],
+      caption: 'Ohne den forcierten Damentausch bleibt die schwarze Dame aktiv, gibt Schachs und raubt wertvolle Bauern!'
+    },
+    practiceLinks: { quizCategory: 'Abtausch & Transformation', sparringGroup: 'Praxis-Verwertung', openingPackId: 'queens-gambit-white', openingPackLabel: 'Damengambit (Endspiel-Übergänge)' },
+    miniCheck: {
+      question: 'Wann ist ein sofortiger Figuren-Abtausch strategisch fast immer ein FEHLER?',
+      options: [
+        { id: 'a', text: 'Wenn du einen klaren Materialvorteil verwerten willst', correct: false },
+        { id: 'b', text: 'Wenn du Raumvorteil oder einen starken Königsangriff hast (der Gegner hat zu wenig Platz!)', correct: true },
+        { id: 'c', text: 'Wenn der Gegner einen schwachen Isolani im Zentrum hat', correct: false }
+      ],
+      explanation: 'Genau! Wer Raumvorteil hat, will KEINE Figuren tauschen – jede abgetauschte Figur verschafft dem eingeengten Gegner wieder Luft zum Atmen!'
+    },
+    checklist: [
+      'Stelle dir vor jedem Abtausch das verbleibende Endspiel konkret im Kopf vor.',
+      'Bei Raumvorteil oder Angriff: Figuren behalten! Bei Materialvorteil oder gegnerischer Strukturschwäche: gezielt abtauschen!',
+      'Prüfe bei Damenendspielen immer nach Schach-Tauschmotiven (De8+ / De4+), die jedes Gegenspiel beenden.'
+    ]
+  },
+  {
+    id: 'ch-15-zugzwang-fortresses',
+    number: 15,
+    area: 'Endspiel-Meisterschaft',
+    title: 'Zugzwang, Triangulation & Fortgeschrittene Festungen',
+    authors: 'Dvoretsky • Rubinstein • Carlsen',
+    readingTime: '6 Min.',
+    coversTabs: ['Endspiel-Sparring', 'Drills', 'Plan-Quiz'],
+    intro:
+      'Auf 1900–2200-Elo-Niveau trennen feinste Endspiel-Waffen Sieg, Remis und Niederlage: Mit Zugzwang und Triangulation knackst du scheinbar uneinnehmbare Stellungen – und mit Patt-Festungen rettest du aussichtslos wirkende Partien!',
+    sections: [
+      {
+        heading: '15.1 Zugzwang & Triangulation: Ein Tempo verlieren, um zu gewinnen',
+        body: 'In Bauernendspielen ist der Zugzwang allgegenwärtig: Manchmal willst du genau dieselbe Stellung noch einmal auf dem Brett haben – nur dass dein GEGNER am Zug ist! Genau das leistet die Triangulation (ein 3-zügiges Königsdreieck, während der gegnerische König nur zwischen zwei Feldern pendeln kann).',
+        keyTakeaway: 'Wenn dein König ein Dreieck (3 Felder) hat und der gegnerische König nur 2 Felder, gewinnst du durch Triangulation immer das Zugrecht!',
+        diagram: {
+          title: 'Muster-Diagramm: Königsmarsch & Zugzwang im Bauernendspiel',
+          fen: '8/1p1k4/p2p4/P2P4/1P6/4K3/8/8 w - - 0 40',
+          moves: ['Kd4', 'Ke7', 'Ke4', 'Kf6', 'Kf4'],
+          moveNotes: [
+            '1. Kd4! besetzt das Zentrum und behält sowohl c4 als auch e4 im Blick.',
+            'Schwarz versucht die Opposition zu halten.',
+            'Ke4! – Weiß weicht präzise aus und bereitet das Eindringen vor.',
+            'Der schwarze König muss reagieren.',
+            'Kf4! – direkte Opposition gewonnen: Schwarz wird jetzt Feld für Feld zurückgedrängt!'
+          ],
+          caption: 'In reinen Bauernendspielen entscheidet oft ein einziges Tempo über Sieg oder Remis.'
+        }
+      },
+      {
+        heading: '15.2 Die berühmte Patt-Festung (c2-Bauer gegen Dame)',
+        body: 'Steht dein c- oder f-Bauer (oder Randbauer a/h) auf der vorletzten Reihe und dein König daneben, ist das Endspiel gegen eine Dame überraschend REMIS! Der Trick: Weiche auf Schachs in die Ecke (a1/h1) aus – schlägt die Dame deinen Bauern, bist du sofort Patt!',
+        keyTakeaway: 'Gegen eine Dame mit c2/f2-Bauern: Immer in die Ecke (...Ka1!) ausweichen, NIEMALS vor den eigenen Bauern (...Kc1??)!',
+        diagram: {
+          title: 'Muster-Diagramm: Die Patt-Festung (1... Kb2!)',
+          fen: '8/8/8/8/2Q5/4K3/2p5/1k6 b - - 0 1',
+          moves: ['Kb2', 'Qb4+', 'Ka1', 'Qc3+', 'Kb1'],
+          moveNotes: [
+            '1... Kb2! deckt c2 und bereitet das magische Eckfeld a1 vor.',
+            'Weiß gibt Schach, um den schwarzen König zu verdrängen.',
+            '2... Ka1!! – der brillante Patt-Trick! Nach Dxc2?? ist Schwarz sofort Patt!',
+            'Weiß muss erneut Schach geben.',
+            '3... Kb1! – Schwarz wiederholt ewig, der weiße König kommt niemals rechtzeitig näher. Remis!'
+          ],
+          caption: 'Dieses einzige Motiv rettet dir im Turnierschach verlorene Damenendspiele wie durch Zauberei!'
+        }
+      }
+    ],
+    mistakeDiagram: {
+      title: '1500er-Fehler: 1... Kc1?? verschenkt das Remis sofort',
+      fen: '8/8/8/8/2Q5/4K3/2p5/1k6 b - - 0 1',
+      moves: ['Kc1', 'Kd3', 'Kb2', 'Qb4+', 'Ka1', 'Kxc2'],
+      caption: 'Vor den eigenen Bauern zu treten (1... Kc1??) schenkt Weiß ein freies Tempo – der weiße König rückt nach d3 vor und erobert den c2-Bauern ohne Patt!'
+    },
+    practiceLinks: { quizCategory: 'Abtausch & Transformation', sparringGroup: 'Remis-Rettung', openingPackId: 'caro-kann-black', openingPackLabel: 'Caro-Kann (Endspiel-Meisterschaft)' },
+    miniCheck: {
+      question: 'Was ist das Ziel der „Triangulation“ in einem Bauernendspiel?',
+      options: [
+        { id: 'a', text: 'Einen Bauern am Damenflügel opfern', correct: false },
+        { id: 'b', text: 'Mit einem 3-zügigen Königsdreieck ein Tempo verlieren, sodass der Gegner in Zugzwang gerät', correct: true },
+        { id: 'c', text: 'Die Partie durch dreifache Stellungswiederholung Remis geben', correct: false }
+      ],
+      explanation: 'Genau! Du erreichst dieselbe Stellung noch einmal, aber dein Gegner ist am Zug und muss ein Schlüsselfeld räumen.'
+    },
+    checklist: [
+      'Prüfe in blockierten Endspielen immer: Kann ich durch ein Königsdreieck (Triangulation) den Gegner in Zugzwang setzen?',
+      'Merke dir für die Praxis: a/c/f/h-Bauer auf der 7./2. Reihe gegen Dame ist Remis durch Patt – b/d/e/g-Bauer verliert!',
+      'Trainiere Quadratregel & Opposition im neuen „Bauern-Blitz (10s)“ unter Drills!'
+    ]
   }
 ];

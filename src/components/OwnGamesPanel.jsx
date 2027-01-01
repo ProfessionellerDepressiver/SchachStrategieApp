@@ -1,4 +1,4 @@
-import React, { memo, useState } from 'react';
+﻿import React, { memo, useState } from 'react';
 import {
   Search,
   Upload,
@@ -21,9 +21,17 @@ import {
   Clock,
   Layers,
   BarChart3,
-  XCircle
+  XCircle,
+  ShieldAlert,
+  Play,
+  GraduationCap,
+  PlusCircle,
+  Radar,
+  TrendingUp
 } from 'lucide-react';
 import { MOVE_CLASS_META, formatClockSec } from '../utils/gameBlunderScanner';
+import { ERROR_REASON_META } from '../utils/deepReviewHelpers';
+import { scoutOpponent } from '../utils/opponentScouter';
 
 const OwnGamesPanel = memo(function OwnGamesPanel({
   pgnSubTab,
@@ -42,6 +50,21 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
   onCancelBatchScan,
   batchScanProgress,
   onOpenBookChapter,
+  onOpenSparringGroup,
+  onSparFromAnalysisPos,
+  onPlayRefutationLine,
+  onPlayBestLine,
+  isPlayingLine,
+  opponentThreat,
+  isCheckingThreat,
+  onCheckOpponentThreat,
+  onClearOpponentThreat,
+  onSaveOpeningGap,
+  gapSaveNotice,
+  coachTourIndex,
+  onStartCoachTour,
+  onStepCoachTour,
+  onCloseCoachTour,
   // PGN & Scan
   scanSide,
   setScanSide,
@@ -90,6 +113,21 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
   const [showOpeningDetails, setShowOpeningDetails] = useState(false);
   const [archiveSearch, setArchiveSearch] = useState('');
   const [onlyDueBlunders, setOnlyDueBlunders] = useState(false);
+  const [timeClassFilter, setTimeClassFilter] = useState('all');
+  const [scoutOpen, setScoutOpen] = useState(false);
+  const [scoutPlatform, setScoutPlatform] = useState('chesscom');
+  const [scoutUser, setScoutUser] = useState('');
+  const [scoutLoading, setScoutLoading] = useState(false);
+  const [scoutErr, setScoutErr] = useState('');
+  const [scoutResult, setScoutResult] = useState(null);
+
+  const handleRunScout = async () => {
+    setScoutErr('');
+    setScoutLoading(true);
+    try { setScoutResult(await scoutOpponent(scoutPlatform, scoutUser, 20)); }
+    catch (err) { setScoutErr(err.message || 'Gegner-Scouting fehlgeschlagen.'); }
+    finally { setScoutLoading(false); }
+  };
   const visibleArchive = gameArchive.filter((a) => {
     const q = archiveSearch.trim().toLowerCase();
     if (!q) return true;
@@ -98,7 +136,12 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
   const nowMs = Date.now();
   const visibleBlunders = onlyDueBlunders ? blunderPuzzles.filter((bp) => !bp.nextDue || bp.nextDue <= nowMs) : blunderPuzzles;
 
-  const seasonSlice = gameArchive.slice(0, 10);
+  const tcFilteredArchive = timeClassFilter === 'all' ? gameArchive : gameArchive.filter((g) => (g.timeClass || 'other') === timeClassFilter);
+  const seasonSlice = tcFilteredArchive.slice(0, 10);
+  const prevSeasonSlice = tcFilteredArchive.slice(10, 20);
+  const prevAvgAcc = prevSeasonSlice.length >= 3
+    ? Math.round(prevSeasonSlice.reduce((s, g) => s + (g.userSide === 'black' ? g.blackAccuracy : g.whiteAccuracy || 0), 0) / prevSeasonSlice.length)
+    : null;
   const seasonReport = (() => {
     if (seasonSlice.length < 2) return null;
     let totalAcc = 0, wAcc = 0, wCnt = 0, bAcc = 0, bCnt = 0;
@@ -134,12 +177,29 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
       : phase.midgame >= phase.opening
       ? { label: 'Mittelspiel', chId: 'ch-4-prophylaxis-calc' }
       : { label: 'Eröffnung', chId: 'ch-9-opening-bridge' };
+    let winningChances = 0, convertedWins = 0, toughPositions = 0, savedGames = 0;
+    const reasonTotals = { hanging: 0, tactic: 0, missed_win: 0, bad_trade: 0, king_safety: 0, positional: 0 };
+    for (const g of seasonSlice) {
+      const cs = g.conversionStats;
+      if (cs && cs.userOutcome && cs.userOutcome !== 'unknown') {
+        if (cs.peakAdvantage >= 2.5) { winningChances++; if (cs.userOutcome === 'win') convertedWins++; }
+        if (cs.worstDisadvantage <= -2.5) { toughPositions++; if (cs.userOutcome === 'win' || cs.userOutcome === 'draw') savedGames++; }
+      }
+      if (g.reasonCounts) Object.keys(reasonTotals).forEach((k) => { reasonTotals[k] += g.reasonCounts[k] || 0; });
+    }
+    const totalReasons = Object.values(reasonTotals).reduce((s, v) => s + v, 0);
+    const reasonBreakdown = totalReasons > 0
+      ? Object.entries(reasonTotals).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([code, count]) => ({
+          code, count, pct: Math.round((count / totalReasons) * 100), ...(ERROR_REASON_META[code] || ERROR_REASON_META.positional)
+        }))
+      : [];
     return {
       count: seasonSlice.length,
       avgAcc: Math.round(totalAcc / seasonSlice.length),
       whiteAvg: wCnt > 0 ? Math.round(wAcc / wCnt) : null,
       blackAvg: bCnt > 0 ? Math.round(bAcc / bCnt) : null,
-      phase, worstPhase, clockGames, ttErrs, rushErrs, totClkErrs, topOpenings
+      phase, worstPhase, clockGames, ttErrs, rushErrs, totClkErrs, topOpenings,
+      winningChances, convertedWins, toughPositions, savedGames, reasonBreakdown
     };
   })();
 
@@ -608,6 +668,58 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                 </div>
               )}
 
+              {gameReview.clockStats?.hasClockData && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-stone-400">
+                    <span className="flex items-center gap-1 font-bold text-stone-300">
+                      <Clock className="w-3 h-3 text-amber-400" /> Bedenkzeit pro Zug (Rot = Zeitnot &le;60s / Verblitzt)
+                    </span>
+                    <span>Klick springt zum Zug</span>
+                  </div>
+                  <div className="h-11 bg-stone-900/90 rounded-lg border border-stone-800 px-1 py-1 flex items-end gap-[2px] overflow-hidden">
+                    {(() => {
+                      const pts = gameReview.timeline.slice(1);
+                      const maxT = Math.max(15, ...pts.map((p) => p.timeSpentSec || 0));
+                      return pts.map((pt) => {
+                        const sec = pt.timeSpentSec ?? 0;
+                        const hPct = Math.max(8, Math.min(100, Math.round((sec / maxT) * 100)));
+                        const isErr = pt.classification === 'blunder' || pt.classification === 'mistake';
+                        const isTimeTrouble = pt.clockSec !== null && pt.clockSec <= 60;
+                        const isAct = activeReviewPly === pt.ply;
+                        const barCls = isAct ? 'bg-cyan-400' : isErr && (isTimeTrouble || sec <= 5) ? 'bg-rose-500' : isErr ? 'bg-orange-400' : pt.color === 'w' ? 'bg-stone-300/75' : 'bg-stone-500/80';
+                        return (
+                          <button
+                            key={pt.ply}
+                            type="button"
+                            onClick={() => { setPgnSubTab('analysis'); jumpToReviewPly(pt.ply); }}
+                            style={{ height: `${hPct}%` }}
+                            className={`flex-1 min-w-[2px] rounded-t-[2px] cursor-pointer hover:brightness-125 transition ${barCls}`}
+                            title={`Zug ${pt.moveNum} (${pt.san}): ${sec}s gebraucht • Rest: ${formatClockSec(pt.clockSec) || '?'}`}
+                          />
+                        );
+                      });
+                    })()}
+                  </div>
+                </div>
+              )}
+
+              {gameReview.gameThemes?.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Erkannte Themen:</span>
+                  {gameReview.gameThemes.map((th) => (
+                    <div key={th.id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-stone-900 border border-stone-700 text-[11px]">
+                      <span className="text-amber-200 font-semibold">{th.label}</span>
+                      {th.bookChapterId && onOpenBookChapter && (
+                        <button onClick={() => onOpenBookChapter(th.bookChapterId)} className="text-indigo-300 hover:text-indigo-200 font-bold underline cursor-pointer ml-0.5">Buch</button>
+                      )}
+                      {th.sparringGroup && onOpenSparringGroup && (
+                        <button onClick={() => onOpenSparringGroup(th.sparringGroup)} className="text-emerald-300 hover:text-emerald-200 font-bold underline cursor-pointer ml-0.5">Sparring</button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 text-center text-[11px]">
                 {[
                   { key: 'book', label: '📖 Buch', color: 'text-amber-300' },
@@ -639,10 +751,22 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-extrabold text-cyan-300 flex items-center gap-1.5">
                   <BarChart3 className="w-4 h-4" /> Saison-Report (letzte {seasonReport.count} Partien)
+                  {prevAvgAcc !== null && (
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${seasonReport.avgAcc - prevAvgAcc >= 0 ? 'bg-emerald-950/70 text-emerald-300' : 'bg-rose-950/70 text-rose-300'}`}>
+                      <TrendingUp className="w-3 h-3 inline mr-0.5" />{seasonReport.avgAcc - prevAvgAcc >= 0 ? '+' : ''}{seasonReport.avgAcc - prevAvgAcc}% vs. Vor-10
+                    </span>
+                  )}
                 </span>
                 <span className="px-2 py-0.5 rounded bg-stone-900 border border-stone-700 font-mono font-bold text-emerald-300">
                   Ø {seasonReport.avgAcc}%{seasonReport.whiteAvg !== null ? ` • ⬜ ${seasonReport.whiteAvg}%` : ''}{seasonReport.blackAvg !== null ? ` • ⬛ ${seasonReport.blackAvg}%` : ''}
                 </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                {[{ id: 'all', label: 'Alle Tempi' }, { id: 'bullet', label: 'Bullet' }, { id: 'blitz', label: 'Blitz' }, { id: 'rapid', label: 'Rapid' }, { id: 'classical', label: 'Klassisch' }].map((tc) => (
+                  <button key={tc.id} onClick={() => setTimeClassFilter(tc.id)} className={`px-2 py-0.5 rounded font-bold cursor-pointer ${timeClassFilter === tc.id ? 'bg-cyan-500 text-stone-950' : 'bg-stone-900 text-stone-400 hover:text-stone-200 border border-stone-800'}`}>
+                    {tc.label}
+                  </button>
+                ))}
               </div>
               <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
                 <div className="p-2 rounded-lg bg-stone-900 border border-stone-800"><div className="text-stone-400">Eröffnung</div><div className="font-extrabold text-sky-300">{seasonReport.phase.opening} Fehler</div></div>
@@ -660,6 +784,42 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                   </button>
                 )}
               </div>
+              {(seasonReport.winningChances > 0 || seasonReport.toughPositions > 0) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                  <div className="p-2 rounded-lg bg-stone-900 border border-stone-800 flex items-center justify-between">
+                    <span className="text-stone-400">Vorteils-Verwertung (&ge;+2.5):</span>
+                    <strong className="text-emerald-300 font-mono">
+                      {seasonReport.winningChances > 0 ? `${seasonReport.convertedWins}/${seasonReport.winningChances} (${Math.round((seasonReport.convertedWins / seasonReport.winningChances) * 100)}%)` : '—'}
+                    </strong>
+                  </div>
+                  <div className="p-2 rounded-lg bg-stone-900 border border-stone-800 flex items-center justify-between">
+                    <span className="text-stone-400">Comeback-Quote (&le;-2.5):</span>
+                    <strong className="text-sky-300 font-mono">
+                      {seasonReport.toughPositions > 0 ? `${seasonReport.savedGames}/${seasonReport.toughPositions} (${Math.round((seasonReport.savedGames / seasonReport.toughPositions) * 100)}%)` : '—'}
+                    </strong>
+                  </div>
+                </div>
+              )}
+
+              {seasonReport.reasonBreakdown?.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                    Dein Fehler-Ursachen-Profil (Warum verlierst du Punkte?):
+                  </div>
+                  <div className="space-y-1">
+                    {seasonReport.reasonBreakdown.map((rb) => (
+                      <div key={rb.code} className="flex items-center gap-2 text-[11px]">
+                        <span className={`w-40 truncate font-semibold ${rb.color}`}>{rb.label}</span>
+                        <div className="flex-1 h-2 rounded-full bg-stone-900 overflow-hidden border border-stone-800">
+                          <div style={{ width: `${rb.pct}%` }} className={`h-full ${rb.bar}`} />
+                        </div>
+                        <span className="w-14 text-right font-mono text-stone-300">{rb.pct}% ({rb.count})</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {seasonReport.topOpenings.length > 0 && (
                 <div className="space-y-1">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Häufigste Eröffnungen / Fehler-Hotspots:</div>
@@ -677,6 +837,45 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
               )}
             </div>
           )}
+
+          <div className="p-3 rounded-xl bg-stone-950 border border-purple-500/35 space-y-2.5">
+            <button onClick={() => setScoutOpen((o) => !o)} className="w-full flex items-center justify-between text-xs font-extrabold text-purple-300 cursor-pointer">
+              <span className="flex items-center gap-1.5"><Radar className="w-4 h-4" /> Gegner scouten (Turnier-Vorbereitung • Letzte 20 Partien)</span>
+              <span className="text-[11px] text-stone-400">{scoutOpen ? 'Einklappen' : 'Öffnen'}</span>
+            </button>
+            {scoutOpen && (
+              <div className="space-y-2.5 pt-1">
+                <div className="flex flex-wrap gap-1.5">
+                  <button onClick={() => setScoutPlatform('chesscom')} className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${scoutPlatform === 'chesscom' ? 'bg-emerald-600 text-white' : 'bg-stone-900 text-stone-400 border border-stone-700'}`}>Chess.com</button>
+                  <button onClick={() => setScoutPlatform('lichess')} className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${scoutPlatform === 'lichess' ? 'bg-stone-100 text-stone-950' : 'bg-stone-900 text-stone-400 border border-stone-700'}`}>Lichess</button>
+                  <input type="text" value={scoutUser} onChange={(e) => setScoutUser(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleRunScout()} placeholder="Gegner-Username..." className="flex-1 min-w-[130px] rounded-lg bg-stone-900 border border-stone-700 px-2.5 py-1 text-xs text-stone-100" />
+                  <button onClick={handleRunScout} disabled={scoutLoading} className="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-bold text-xs cursor-pointer">{scoutLoading ? 'Scoutet…' : 'Scouten'}</button>
+                </div>
+                {scoutErr && <div className="text-[11px] text-rose-300 font-semibold">{scoutErr}</div>}
+                {scoutResult && (
+                  <div className="space-y-2 text-[11px]">
+                    <div className="p-2 rounded-lg bg-stone-900 border border-stone-800 flex items-center justify-between">
+                      <span className="font-bold text-white">{scoutResult.username} ({scoutResult.platform})</span>
+                      <span className="font-mono text-stone-300">{scoutResult.gamesAnalyzed} Partien • +{scoutResult.record.wins} ={scoutResult.record.draws} -{scoutResult.record.losses}</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {[{ title: '⬜ Spielt mit Weiß', list: scoutResult.asWhite }, { title: '⬛ Spielt mit Schwarz', list: scoutResult.asBlack }].map((col) => (
+                        <div key={col.title} className="p-2.5 rounded-lg bg-stone-900/80 border border-stone-800 space-y-1.5">
+                          <div className="font-bold text-amber-300">{col.title}</div>
+                          {col.list.length === 0 ? <div className="text-stone-500">Keine Partien</div> : col.list.map((op) => (
+                            <div key={op.key} className="flex items-center justify-between gap-1">
+                              <span className="text-stone-200 truncate">{op.eco ? `${op.eco} ` : ''}{op.name} ({op.games}×, {op.scorePct}%)</span>
+                              {op.packId && onOpenOpeningPack && <button onClick={() => onOpenOpeningPack(op.packId)} className="text-emerald-300 hover:underline font-bold shrink-0 cursor-pointer">Kontern</button>}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {gameArchive.length > 1 && (
             <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
@@ -787,6 +986,38 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
             <>
               {/* Eröffnungs-Banner direkt im Analysebrett */}
               {renderOpeningCard(true)}
+
+              {gameReview.coachMoments?.length > 0 && onStartCoachTour && (
+                <div className="p-3 rounded-xl bg-gradient-to-r from-indigo-950/50 via-stone-950 to-amber-950/35 border border-indigo-500/45 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-extrabold text-indigo-200 flex items-center gap-1.5 text-xs">
+                      <GraduationCap className="w-4 h-4 text-amber-400" />
+                      Geführter Coach-Durchgang ({gameReview.coachMoments.length} Wendepunkte)
+                    </span>
+                    {coachTourIndex === null ? (
+                      <button onClick={() => onStartCoachTour(0)} className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-[11px] cursor-pointer">
+                        Tour starten →
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <button disabled={coachTourIndex <= 0} onClick={() => onStepCoachTour(coachTourIndex - 1)} className="px-2 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 disabled:opacity-35 text-stone-200 font-bold text-[11px] cursor-pointer">← Zurück</button>
+                        <span className="px-2 py-0.5 rounded bg-stone-900 border border-stone-700 font-mono text-[11px] text-amber-300 font-bold">{coachTourIndex + 1} / {gameReview.coachMoments.length}</span>
+                        <button disabled={coachTourIndex >= gameReview.coachMoments.length - 1} onClick={() => onStepCoachTour(coachTourIndex + 1)} className="px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-35 text-white font-bold text-[11px] cursor-pointer">Weiter →</button>
+                        <button onClick={onCloseCoachTour} className="px-2 py-1 rounded-lg bg-stone-900 border border-stone-700 text-stone-400 hover:text-white text-[11px] cursor-pointer">Ende</button>
+                      </div>
+                    )}
+                  </div>
+                  {coachTourIndex !== null && gameReview.coachMoments[coachTourIndex] && (
+                    <div className="text-[11px] text-indigo-100 flex flex-wrap items-center justify-between gap-2 bg-stone-900/75 rounded-lg px-2.5 py-1.5 border border-indigo-500/30">
+                      <span>
+                        <strong className="text-amber-300">{gameReview.coachMoments[coachTourIndex].label}:</strong>{' '}
+                        Zug {Math.ceil(gameReview.coachMoments[coachTourIndex].ply / 2)} ({gameReview.timeline[gameReview.coachMoments[coachTourIndex].ply]?.san})
+                        {gameReview.coachMoments[coachTourIndex].activeSolve && !keyMomentResult ? ' — Finde erst selbst den besseren Zug auf dem Brett!' : ''}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* SCHLÜSSELMOMENTE-MODUS (Key Moments: Fehler selbst besser spielen!) */}
               {keyMoments && keyMoments.length > 0 && (
@@ -912,6 +1143,77 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
                       );
                     })()}
                 </div>
+
+                {activePoint && (
+                  <div className="space-y-2">
+                    {activePoint.errorReason && (
+                      <div className="p-2.5 rounded-xl bg-rose-950/35 border border-rose-500/40 space-y-1.5 text-[11px]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-extrabold text-rose-300">Warum? • {activePoint.errorReason.badge}</span>
+                          {activePoint.refutationPv?.length > 0 && (
+                            <span className="font-mono text-[10px] text-rose-200/90">Widerlegung: {activePoint.refutationPv.slice(0, 4).join(' ')}</span>
+                          )}
+                        </div>
+                        <p className="text-stone-200 leading-relaxed">{activePoint.errorReason.detail}</p>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {activeReviewPly > 0 && ['inaccuracy', 'mistake', 'blunder'].includes(activePoint.classification) && onPlayRefutationLine && (
+                        <button onClick={() => onPlayRefutationLine(activePoint)} disabled={isPlayingLine} className="px-2.5 py-1.5 rounded-lg bg-rose-600/25 hover:bg-rose-600/40 border border-rose-500/50 text-rose-200 font-bold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-50">
+                          <Play className="w-3.5 h-3.5" /> {isPlayingLine ? 'Spielt ab…' : 'Widerlegung abspielen'}
+                        </button>
+                      )}
+                      {activeReviewPly > 0 && activePoint.bestMove && activePoint.bestMove !== activePoint.san && onPlayBestLine && (
+                        <button onClick={() => onPlayBestLine(activePoint)} disabled={isPlayingLine} className="px-2.5 py-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-200 font-bold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-50">
+                          <Play className="w-3.5 h-3.5" /> Beste Idee ({activePoint.bestMove})
+                        </button>
+                      )}
+                      {onCheckOpponentThreat && (
+                        <button
+                          onClick={opponentThreat ? onClearOpponentThreat : onCheckOpponentThreat}
+                          disabled={isCheckingThreat}
+                          className={`px-2.5 py-1.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-50 ${opponentThreat ? 'bg-red-600 border-red-400 text-white' : 'bg-stone-900 hover:bg-stone-800 border-stone-700 text-amber-300'}`}
+                          title="Nullzug-Check: Zeigt mit rotem Pfeil, was der Gegner droht, wenn er jetzt dran wäre!"
+                        >
+                          <ShieldAlert className="w-3.5 h-3.5" />
+                          {isCheckingThreat ? 'Prüft Drohung…' : opponentThreat ? `Drohung: ${opponentThreat.san} (×)` : 'Was droht der Gegner?'}
+                        </button>
+                      )}
+                      {onSparFromAnalysisPos && (
+                        <button
+                          onClick={() => onSparFromAnalysisPos(`Partie-Moment Zug ${activePoint.moveNum || 1} (${gameReview.whiteName} vs. ${gameReview.blackName})`)}
+                          className="px-2.5 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/45 text-sky-200 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                        >
+                          <Swords className="w-3.5 h-3.5" /> Ab hier sparren
+                        </button>
+                      )}
+                    </div>
+
+                    {opponentThreat && (
+                      <div className="p-2 rounded-lg bg-red-950/50 border border-red-500/50 text-[11px] text-red-100 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          🔴 <strong>Gegner-Drohung (Prophylaxe!):</strong>{' '}
+                          <span className="font-mono font-bold text-amber-300">{(opponentThreat.pvSans || [opponentThreat.san]).slice(0, 4).join(' ')}</span>
+                        </span>
+                        <span className="text-[10px] text-red-300">Roter Pfeil auf dem Brett</span>
+                      </div>
+                    )}
+
+                    {gameReview.outOfBookPly && activeReviewPly === gameReview.outOfBookPly && onSaveOpeningGap && (
+                      <div className="p-2.5 rounded-xl bg-sky-950/40 border border-sky-500/45 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="text-sky-100 flex items-center gap-1.5">
+                          <BookOpen className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                          <span><strong>Out of Book (Zug {activePoint.moveNum}):</strong> Erste Abweichung von der Theorie!</span>
+                        </span>
+                        <button onClick={() => onSaveOpeningGap(gameReview, activeReviewPly)} className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-stone-950 font-extrabold flex items-center gap-1 cursor-pointer shrink-0">
+                          <PlusCircle className="w-3.5 h-3.5" /> Als Drill ins Repertoire speichern
+                        </button>
+                        {gapSaveNotice && <div className="w-full text-emerald-300 font-semibold">{gapSaveNotice}</div>}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Bekannte Buch-Fortsetzungen ab dieser Stellung */}
                 {!isExploringAnalysis && activePoint?.bookMoves?.length > 0 && (

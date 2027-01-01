@@ -59,6 +59,7 @@ const SmartInfoPanel = memo(({
   const data = currentNode?.encyclopediaData;
   const availableMoves = Object.keys(currentNode?.children || {});
   const isOutOfBook = !data && availableMoves.length === 0;
+  const transpositionHint = data?.relatedOpenings || (moveHistory?.length >= 4 && data?.name && data?.eco ? `ECO ${data.eco} • ${availableMoves.length} Theorie-Fortsetzungen` : null);
   const isMasterFinished = activeMasterGame && masterGameIndex >= activeMasterGame.moves.length;
   const currentMasterComment = activeMasterGame?.comments?.[masterGameIndex];
   const engineEvalLabel = formatEngineEval(engineResult, '…');
@@ -118,6 +119,13 @@ const SmartInfoPanel = memo(({
               <Award className="w-3 h-3" />
               <span>{data.reputation}</span>
             </span>
+          </div>
+        )}
+
+        {!activeMasterGame && !isOutOfBook && transpositionHint && (
+          <div className="mt-1.5 inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-md bg-stone-900/90 border border-amber-700/35 text-[10px] text-amber-200/90 font-semibold">
+            <GitBranch className="w-3 h-3 text-amber-400" />
+            <span>{transpositionHint}</span>
           </div>
         )}
 

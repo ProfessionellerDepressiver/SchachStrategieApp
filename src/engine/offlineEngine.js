@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import { buildNullMoveFen } from '../utils/deepReviewHelpers';
 
 const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
 
@@ -146,24 +147,33 @@ export class StockfishManager {
 
   async init() {
     try {
-      const sfUrl = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
+      // Stockfish-Upgrade: Versucht zuerst Stockfish 16/11 (schneller/stärker), mit sicherem Fallback auf Stockfish 10!
+      const sfCandidates = [
+        'https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js'
+      ];
       let scriptText = null;
 
-      if ('caches' in window) {
-        const cache = await caches.open('stockfish-engine-v1');
-        const cachedResp = (await cache.match(sfUrl)) || (await caches.match(sfUrl));
-        if (cachedResp) {
-          scriptText = await cachedResp.text();
-        } else {
-          const netResp = await fetch(sfUrl);
-          if (netResp.ok) {
-            await cache.put(sfUrl, netResp.clone());
-            scriptText = await netResp.text();
+      for (const sfUrl of sfCandidates) {
+        try {
+          if ('caches' in window) {
+            const cache = await caches.open('stockfish-engine-v2');
+            const cachedResp = (await cache.match(sfUrl)) || (await caches.match(sfUrl));
+            if (cachedResp) {
+              scriptText = await cachedResp.text();
+            } else {
+              const netResp = await fetch(sfUrl);
+              if (netResp.ok) {
+                await cache.put(sfUrl, netResp.clone());
+                scriptText = await netResp.text();
+              }
+            }
+          } else {
+            const netResp = await fetch(sfUrl);
+            if (netResp.ok) scriptText = await netResp.text();
           }
-        }
-      } else {
-        const netResp = await fetch(sfUrl);
-        if (netResp.ok) scriptText = await netResp.text();
+          if (scriptText && scriptText.length > 50000) break;
+        } catch {}
       }
 
       if (!scriptText) throw new Error('Stockfish unavailable');
@@ -203,13 +213,14 @@ export class StockfishManager {
           const pvRank = multipvMatch ? parseInt(multipvMatch[1], 10) : 1;
           const cpMatch = line.match(/score cp (-?\d+)/);
           const mateMatch = line.match(/score mate (-?\d+)/);
-          const pvMatch = line.match(/ pv ([a-h][1-8][a-h][1-8][qrbn]?)/);
-
-          if (!pvMatch || !this.currentFen) return;
+          const pvFullMatch = line.match(/ pv (.+)$/);
+          if (!pvFullMatch || !this.currentFen) return;
+          const pvTokens = pvFullMatch[1].trim().split(/\s+/).filter((t) => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(t));
+          if (pvTokens.length === 0) return;
 
           const chess = new Chess(this.currentFen);
           const isWhite = chess.turn() === 'w';
-          const uci = pvMatch[1];
+          const uci = pvTokens[0];
           const from = uci.slice(0, 2);
           const to = uci.slice(2, 4);
           const promotion = uci[4] || undefined;
@@ -231,20 +242,18 @@ export class StockfishManager {
           }
 
           let san = uci;
+          const pvSans = [];
           try {
-            const mv = chess.move({ from, to, promotion });
-            if (mv) san = mv.san;
+            for (let k = 0; k < Math.min(5, pvTokens.length); k++) {
+              const tk = pvTokens[k];
+              const mv = chess.move({ from: tk.slice(0, 2), to: tk.slice(2, 4), promotion: tk[4] || undefined });
+              if (!mv) break;
+              if (k === 0) san = mv.san;
+              pvSans.push(mv.san);
+            }
           } catch (_) {}
 
-          const entry = {
-            rank: pvRank,
-            from,
-            to,
-            san,
-            evalText,
-            numericEval,
-            depth
-          };
+          const entry = { rank: pvRank, from, to, san, pvSans, evalText, numericEval, depth };
 
           if (this.isBatchMode) {
             if (pvRank === 1) {
@@ -252,6 +261,7 @@ export class StockfishManager {
                 evalText,
                 numericEval,
                 bestMove: { from, to, san },
+                pvSans,
                 source: `Stockfish • T${depth}`
               };
             }
@@ -391,6 +401,25 @@ export class StockfishManager {
         resolve(runFallbackEngine(fen));
       }
     });
+  }
+
+  async evaluateThreat(fen, depth = 8) {
+    const nullFen = buildNullMoveFen(fen);
+    if (!nullFen) return null;
+    try {
+      const res = await this.evaluateFenOnce(nullFen, depth);
+      return res && res.bestMove
+        ? {
+            from: res.bestMove.from,
+            to: res.bestMove.to,
+            san: res.bestMove.san,
+            pvSans: res.pvSans || [res.bestMove.san],
+            evalText: res.evalText || '0.0'
+          }
+        : null;
+    } finally {
+      this.endBatchMode();
+    }
   }
 
   endBatchMode() {

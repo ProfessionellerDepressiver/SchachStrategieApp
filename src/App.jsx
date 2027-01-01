@@ -3,7 +3,6 @@ import { Chess } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
 import {
   Crown,
-  Target,
   Swords,
   Brain,
   Zap,
@@ -30,16 +29,23 @@ import {
   Minimize2,
   Copy,
   Check,
-  X
+  X,
+  User
 } from 'lucide-react';
 import { SPARRING_ENDGAMES } from './data/sparringEndgames';
 import { STRATEGY_QUIZZES } from './data/strategyQuizzes';
 import { CHESS_BOOK_CHAPTERS } from './data/chessBookTheory';
 import { PAWN_STRUCTURES } from './data/pawnStructureAtlas';
 import { REPERTOIRE_BOOK_GUIDE } from './data/repertoireBookGuide';
+import { EVAL_ESTIMATOR_DRILLS } from './data/evalEstimatorDrills';
+import { PAWN_BLITZ_DRILLS } from './data/pawnBlitzDrills';
+import { CHESS_GLOSSARY } from './data/chessGlossary';
+import { loadArchiveFromIdb, saveArchiveToIdb } from './utils/archiveIndexedDb';
+import { fetchLichessDailyPuzzle } from './utils/lichessDailyPuzzle';
 import { VISUALIZATION_DRILLS } from './data/visualizationDrills';
 import BoardEditorModal from './components/BoardEditorModal';
 import { readActivityLog, recordTrainingAction } from './utils/trainingHistory';
+import { saveOpeningGapToCustomDrill } from './utils/deepReviewHelpers';
 import {
   BLUNDER_PREVENTER_DRILLS,
   SOLITAIRE_GAMES
@@ -92,6 +98,10 @@ const LS_GAME_ARCHIVE = 'schach_v4_game_archive';
 const LS_BOOK_NOTES = 'schach_v4_book_notes';
 const LS_BOOK_BOOKMARKS = 'schach_v4_book_bookmarks';
 const LS_USERNAMES = 'schach_v4_usernames';
+const LS_GOAL_PLAN = 'schach_v4_goal_plan';
+const LS_SPARRING_MEDALS = 'schach_v4_sparring_medals';
+const LS_WOODPECKER_HISTORY = 'schach_v4_woodpecker_history';
+const LS_SOLITAIRE_BEST = 'schach_v4_solitaire_best';
 const LS_SURVIVAL_BEST = 'schach_v4_survival_best';
 const LS_COORD_BEST = 'schach_v4_coord_best';
 const LS_THEME = BOARD_THEME_STORAGE_KEY;
@@ -267,6 +277,53 @@ export default function App() {
   const [coordFeedback, setCoordFeedback] = useState(null);
 
   const [batchScanProgress, setBatchScanProgress] = useState(null);
+
+  // --- v10 DEEP REVIEW STATES ---
+  const [opponentThreat, setOpponentThreat] = useState(null);
+  const [isCheckingThreat, setIsCheckingThreat] = useState(false);
+  const [isPlayingLine, setIsPlayingLine] = useState(false);
+  const [gapSaveNotice, setGapSaveNotice] = useState('');
+  const [coachTourIndex, setCoachTourIndex] = useState(null);
+  const linePlayTimerRef = useRef([]);
+
+  // --- v11 MASTER STATES ---
+  const [goalPlan, setGoalPlan] = useState(() =>
+    readMigratedJson(LS_GOAL_PLAN, { title: '1900 Elo / Nächstes Turnier', targetDate: '', checkedDays: [] })
+  );
+  const [sparringMedals, setSparringMedals] = useState(() =>
+    readMigratedJson(LS_SPARRING_MEDALS, { goldExam: false })
+  );
+  const [sparringPrecision, setSparringPrecision] = useState(null);
+  const [sparringBlunderCount, setSparringBlunderCount] = useState(0);
+
+  // Quiz: Stellungs-Schätzer, Woodpecker-Historie, Lichess-Tagespuzzle
+  const [evalIndex, setEvalIndex] = useState(0);
+  const [evalAnswered, setEvalAnswered] = useState(null);
+  const [woodpeckerHistory, setWoodpeckerHistory] = useState(() =>
+    readMigratedJson(LS_WOODPECKER_HISTORY, [])
+  );
+  const [lichessPuzzle, setLichessPuzzle] = useState(null);
+  const [lichessLoading, setLichessLoading] = useState(false);
+  const [lichessErr, setLichessErr] = useState('');
+
+  // Drills: Own-Games Blunder Source, Solitaire Best-Elo, Taktik-Scanner (60s), Bauern-Blitz (10s)
+  const [bpSource, setBpSource] = useState('standard'); // 'standard' | 'own'
+  const [solitaireBestMap, setSolitaireBestMap] = useState(() =>
+    readMigratedJson(LS_SOLITAIRE_BEST, {})
+  );
+  const [tacticScanActive, setTacticScanActive] = useState(false);
+  const [tacticScanTimeLeft, setTacticScanTimeLeft] = useState(60);
+  const [tacticScanTarget, setTacticScanTarget] = useState(null); // { prompt, targets: string[], fen }
+  const [tacticScanScore, setTacticScanScore] = useState(0);
+  const [tacticScanFeedback, setTacticScanFeedback] = useState(null);
+
+  const [pawnBlitzIndex, setPawnBlitzIndex] = useState(0);
+  const [pawnBlitzAnswered, setPawnBlitzAnswered] = useState(null);
+  const [pawnBlitzTimeLeft, setPawnBlitzTimeLeft] = useState(10);
+  const [pawnBlitzScore, setPawnBlitzScore] = useState({ right: 0, total: 0 });
+
+  // Buch: Mitspielen-Modus
+  const [bookPlayAlongMode, setBookPlayAlongMode] = useState(false);
   const [bpTimerOn, setBpTimerOn] = useState(false);
   const [bpTimeLeft, setBpTimeLeft] = useState(15);
 
@@ -349,6 +406,77 @@ export default function App() {
     try { localStorage.setItem(LS_BOOK_BOOKMARKS, JSON.stringify(bookBookmarks)); } catch {}
   }, [bookBookmarks]);
 
+  // IndexedDB Langzeit-Archiv (500+ Partien) laden
+  useEffect(() => {
+    let mounted = true;
+    loadArchiveFromIdb(gameArchive).then((items) => {
+      if (mounted && Array.isArray(items) && items.length > gameArchive.length) {
+        setGameArchive(items);
+      }
+    });
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => { try { localStorage.setItem(LS_GOAL_PLAN, JSON.stringify(goalPlan)); } catch {} }, [goalPlan]);
+  useEffect(() => { try { localStorage.setItem(LS_SPARRING_MEDALS, JSON.stringify(sparringMedals)); } catch {} }, [sparringMedals]);
+  useEffect(() => { try { localStorage.setItem(LS_WOODPECKER_HISTORY, JSON.stringify(woodpeckerHistory)); } catch {} }, [woodpeckerHistory]);
+  useEffect(() => { try { localStorage.setItem(LS_SOLITAIRE_BEST, JSON.stringify(solitaireBestMap)); } catch {} }, [solitaireBestMap]);
+
+  // Stellungs-Schätzer Stellung laden
+  useEffect(() => {
+    if (mode === 'quiz' && quizSubMode === 'eval') {
+      const d = EVAL_ESTIMATOR_DRILLS[evalIndex % EVAL_ESTIMATOR_DRILLS.length];
+      if (d) {
+        setEvalAnswered(null);
+        loadBoardPosition(d.fen, d.fen.split(' ')[1] === 'b' ? 'black' : 'white');
+      }
+    }
+  }, [mode, quizSubMode, evalIndex]);
+
+  // Bauern-Blitz (10s) Stellung laden + Ticker
+  useEffect(() => {
+    if (mode === 'drills' && drillSubMode === 'pawn_blitz') {
+      const d = PAWN_BLITZ_DRILLS[pawnBlitzIndex % PAWN_BLITZ_DRILLS.length];
+      if (d) {
+        setPawnBlitzAnswered(null);
+        setPawnBlitzTimeLeft(10);
+        loadBoardPosition(d.fen, d.fen.split(' ')[1] === 'b' ? 'black' : 'white');
+      }
+    }
+  }, [mode, drillSubMode, pawnBlitzIndex]);
+
+  useEffect(() => {
+    if (mode !== 'drills' || drillSubMode !== 'pawn_blitz' || pawnBlitzAnswered) return undefined;
+    const id = setInterval(() => {
+      setPawnBlitzTimeLeft((t) => {
+        if (t <= 1) {
+          setPawnBlitzAnswered('timeout');
+          setPawnBlitzScore((s) => ({ right: s.right, total: s.total + 1 }));
+          return 0;
+        }
+        return t - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [mode, drillSubMode, pawnBlitzAnswered]);
+
+  // Taktik-Scanner (60s) Ticker
+  useEffect(() => {
+    if (!tacticScanActive || mode !== 'drills' || drillSubMode !== 'tactic_scan') return undefined;
+    const id = setInterval(() => {
+      setTacticScanTimeLeft((t) => {
+        if (t <= 1) { setTacticScanActive(false); logTraining(2); return 0; }
+        return t - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [tacticScanActive, mode, drillSubMode]);
+
+  // Sparring Blunder-Zähler bei Stellungswechsel zurücksetzen
+  useEffect(() => {
+    setSparringBlunderCount(0);
+  }, [selectedSparringId, customSparring]);
+
   useEffect(() => {
     setFetchUsername(savedUsernames[fetchPlatform] || '');
   }, [fetchPlatform]);
@@ -425,7 +553,8 @@ export default function App() {
   }, [gameReview]);
   useEffect(() => {
     const t = setTimeout(() => {
-      try { localStorage.setItem(LS_GAME_ARCHIVE, JSON.stringify(gameArchive)); } catch {}
+      try { localStorage.setItem(LS_GAME_ARCHIVE, JSON.stringify(gameArchive.slice(0, 25))); } catch {}
+      saveArchiveToIdb(gameArchive);
     }, 400);
     return () => clearTimeout(t);
   }, [gameArchive]);
@@ -838,7 +967,77 @@ export default function App() {
     [selectedQuizId, filteredQuizzes]
   );
 
-  const currentBp = BLUNDER_PREVENTER_DRILLS[bpIndex % BLUNDER_PREVENTER_DRILLS.length];
+  const ownGameBpDrills = useMemo(() => {
+    return (blunderPuzzles || [])
+      .filter((bp) => bp && bp.fen && bp.blunderMove && bp.bestMove && bp.blunderMove !== bp.bestMove)
+      .map((bp, idx) => {
+        const swap = idx % 2 === 1;
+        return {
+          id: `own-bp-${bp.id || idx}`,
+          title: bp.title || `Eigene Partie (Zug ${bp.moveNumber || '?'})`,
+          rating: 'Eigene Partie',
+          side: bp.side || (bp.fen.split(' ')[1] === 'b' ? 'black' : 'white'),
+          fen: bp.fen,
+          optionA: swap ? { move: bp.blunderMove, label: bp.blunderMove } : { move: bp.bestMove, label: bp.bestMove },
+          optionB: swap ? { move: bp.bestMove, label: bp.bestMove } : { move: bp.blunderMove, label: bp.blunderMove },
+          safeOption: swap ? 'B' : 'A',
+          explanation: bp.explanation || `In deiner Partie hast du ${bp.blunderMove} gespielt – stärker war ${bp.bestMove}!`
+        };
+      });
+  }, [blunderPuzzles]);
+
+  const activeBpPool =
+    bpSource === 'own' && ownGameBpDrills.length > 0
+      ? ownGameBpDrills
+      : BLUNDER_PREVENTER_DRILLS;
+  const currentBp = activeBpPool[bpIndex % activeBpPool.length];
+
+  // Verpatzte Endspiele / Vorteile aus dem Partien-Archiv für Sparring "Aus meinen Partien"
+  const ownGameEndgames = useMemo(() => {
+    const out = [];
+    for (const g of gameArchive.slice(0, 20)) {
+      const userCol = g.userSide === 'black' ? 'b' : 'w';
+      const tl = g.timeline || [];
+      // Suche den stärksten späten Fehler (ab Halbzug 30) oder eine verpasste Gewinnchance (+2.0)
+      const egErr = tl
+        .filter((pt) => pt.ply >= 28 && pt.color === userCol && (pt.classification === 'blunder' || pt.classification === 'mistake') && pt.fenBefore)
+        .sort((a, b) => b.drop - a.drop)[0];
+      if (egErr) {
+        out.push({
+          id: `own-eg-${g.id}`,
+          fen: egErr.fenBefore,
+          side: g.userSide === 'black' ? 'black' : 'white',
+          title: `${g.whiteName} vs. ${g.blackName}`,
+          subtitle: `Zug ${egErr.moveNum}: -${egErr.drop} korrigieren`
+        });
+      }
+    }
+    return out;
+  }, [gameArchive]);
+
+  // Persönliche Buch-Empfehlungen ("Empfohlen für dich") aus dem Partien-Archiv
+  const recommendedChapterIds = useMemo(() => {
+    const ids = [];
+    const add = (id) => { if (id && !ids.includes(id)) ids.push(id); };
+    const recent = gameArchive.slice(0, 15);
+    const pTot = { opening: 0, midgame: 0, endgame: 0 };
+    const rTot = { hanging: 0, tactic: 0, bad_trade: 0 };
+    for (const g of recent) {
+      pTot.opening += g.phaseBlunders?.opening || 0;
+      pTot.midgame += g.phaseBlunders?.midgame || 0;
+      pTot.endgame += g.phaseBlunders?.endgame || 0;
+      rTot.hanging += g.reasonCounts?.hanging || 0;
+      rTot.tactic += g.reasonCounts?.tactic || 0;
+      rTot.bad_trade += g.reasonCounts?.bad_trade || 0;
+      (g.gameThemes || []).forEach((th) => { if (th.bookChapterId) add(th.bookChapterId); });
+    }
+    if (pTot.endgame >= pTot.midgame && pTot.endgame > 0) add('ch-10-rook-endgames');
+    if (rTot.bad_trade > 0) add('ch-14-endgame-transitions');
+    if (pTot.midgame > 0) add('ch-4-prophylaxis-calc');
+    if (pTot.opening > 0) add('ch-9-opening-bridge');
+    if (ids.length === 0) add('ch-1-imbalances');
+    return ids.slice(0, 3);
+  }, [gameArchive]);
 
   const allSolitaireGames = useMemo(
     () => [...customSolitaireGames, ...SOLITAIRE_GAMES],
@@ -1036,6 +1235,7 @@ export default function App() {
               waitingBlunderCheckRef.current = false;
               if (engineMoveTimerRef.current) clearTimeout(engineMoveTimerRef.current);
               setIsEngineThinking(false);
+              setSparringBlunderCount((c) => c + 1);
               setBlunderAlert({
                 before: beforeUserEval.toFixed(1),
                 after: afterUserEval.toFixed(1),
@@ -1161,6 +1361,9 @@ export default function App() {
 
   const markSparringSolved = (msg) => {
     logTraining(2);
+    const totalTries = Math.max(1, userMovesCount + sparringBlunderCount);
+    const prec = Math.max(50, Math.min(100, Math.round((1 - sparringBlunderCount / totalTries) * 100)));
+    setSparringPrecision(prec);
     if (!currentSparring.id.startsWith('sp-custom-')) {
       setSparringDone((prev) =>
         prev.includes(currentSparring.id) ? prev : [...prev, currentSparring.id]
@@ -1171,6 +1374,7 @@ export default function App() {
       const nextIdx = sparringExam.index + 1;
       if (nextIdx >= sparringExam.ids.length) {
         setSparringExam(null);
+        setSparringMedals((m) => ({ ...m, goldExam: true }));
         setFeedback({ type: 'success', text: `🏆 Endspiel-Prüfung bestanden! (${nextPassed}/${sparringExam.ids.length} gemeistert!)` });
       } else {
         const nextId = sparringExam.ids[nextIdx];
@@ -1326,6 +1530,11 @@ export default function App() {
     const pt = gameReview.timeline[safeIdx];
     setActiveKeyMoment(null);
     setKeyMomentResult(null);
+    linePlayTimerRef.current.forEach((t) => clearTimeout(t));
+    linePlayTimerRef.current = [];
+    setIsPlayingLine(false);
+    setOpponentThreat(null);
+    setGapSaveNotice('');
     setActiveReviewPly(safeIdx);
     setIsExploringAnalysis(false);
     loadBoardPosition(pt.fen, scanSide === 'black' ? 'black' : 'white');
@@ -1376,7 +1585,7 @@ export default function App() {
 
   const applyGameReport = (report) => {
     setGameReview(report);
-    setGameArchive((prev) => [report, ...prev.filter((r) => r.id !== report.id)].slice(0, 15));
+    setGameArchive((prev) => [report, ...prev.filter((r) => r.id !== report.id)].slice(0, 500));
     setActiveReviewPly(0);
     setIsExploringAnalysis(false);
     setShowOwnGameArrow(false);
@@ -1548,8 +1757,39 @@ export default function App() {
       return true;
     }
 
-    // 2. QUIZ + WOODPECKER + SRS
+    // 2. QUIZ + WOODPECKER + SRS + LICHESS TAGESPUZZLE
     if (mode === 'quiz') {
+      if (lichessPuzzle) {
+        const expected = lichessPuzzle.solution[lichessPuzzle.step || 0];
+        if (!expected) return false;
+        if (mv.san === expected) {
+          playMoveSound(Boolean(mv.captured));
+          const nextStep = (lichessPuzzle.step || 0) + 1;
+          let boardNow = new Chess(temp.fen());
+          let finalStep = nextStep;
+          if (nextStep < lichessPuzzle.solution.length) {
+            try {
+              const reply = boardNow.move(lichessPuzzle.solution[nextStep]);
+              if (reply) finalStep = nextStep + 1;
+            } catch {}
+          }
+          setGame(boardNow);
+          setFen(boardNow.fen());
+          setMoveHistory((prev) => [...prev, mv.san]);
+          setSelectedSquare(null);
+          setLegalTargets([]);
+          setLichessPuzzle((p) => (p ? { ...p, step: finalStep } : null));
+          if (finalStep >= lichessPuzzle.solution.length) {
+            logTraining(2);
+            setFeedback({ type: 'success', text: `Stark! Lichess-Tagespuzzle (${lichessPuzzle.rating} Elo) komplett gelöst!` });
+          } else {
+            setFeedback({ type: 'success', text: `Richtig (${mv.san})! Finde den nächsten Zug!` });
+          }
+          return true;
+        }
+        setFeedback({ type: 'error', text: `${mv.san} ist nicht die Lichess-Lösung – versuche einen anderen Zug!` });
+        return false;
+      }
       if (quizPhase === 'plan') {
         setFeedback({ type: 'warning', text: 'Wähle zuerst rechts den richtigen Plan (A, B oder C)!' });
         return false;
@@ -1573,6 +1813,12 @@ export default function App() {
             const nextSolved = [...prev.solvedIds, currentQuiz.id];
             const nextCorrect = prev.correctFirstTry + (quizHadMistake ? 0 : 1);
             const finished = nextSolved.length >= STRATEGY_QUIZZES.length;
+            if (finished) {
+              setWoodpeckerHistory((h) => [
+                ...h.slice(-9),
+                { cycle: prev.cycle, sec: wpElapsedSec, acc: Math.round((nextCorrect / STRATEGY_QUIZZES.length) * 100) }
+              ]);
+            }
             const newBest =
               finished && (prev.bestTimeSec === null || wpElapsedSec < prev.bestTimeSec)
                 ? wpElapsedSec
@@ -1621,7 +1867,17 @@ export default function App() {
 
       if (mv.san === expectedSan) {
         const earned = solAttempts === 0 ? 3 : 1;
-        setSolPoints((p) => p + earned);
+        setSolPoints((p) => {
+          const nextPts = p + earned;
+          const nextMax = solMaxPoints + 3;
+          const estElo = Math.round(1300 + (nextPts / Math.max(1, nextMax)) * 950);
+          setSolitaireBestMap((prevMap) =>
+            estElo > (prevMap[currentSolitaire.id] || 0)
+              ? { ...prevMap, [currentSolitaire.id]: estElo }
+              : prevMap
+          );
+          return nextPts;
+        });
         setSolMaxPoints((m) => m + 3);
         setSolAttempts(0);
         setGame(temp);
@@ -1804,12 +2060,19 @@ export default function App() {
       }
     }
 
-    // Freie Analyse (Dashboard / Buch – im Buch rückt der Diagramm-Zähler mit vor, falls der Buchzug gezogen wird!)
+    // Freie Analyse (Ich / Buch – im Buch mit optionalem Mitspielen-Modus!)
     if (mode === 'book' && activeBookDiagram) {
       setBookAutoPlay(false);
       const expectedBookSan = activeBookDiagram.moves?.[bookMoveIdx];
       if (expectedBookSan && mv.san === expectedBookSan) {
         setBookMoveIdx((idx) => idx + 1);
+        if (bookPlayAlongMode) {
+          logTraining(1);
+          setFeedback({ type: 'success', text: `Perfekt mitgespielt: ${mv.san}!` });
+        }
+      } else if (bookPlayAlongMode && expectedBookSan) {
+        setFeedback({ type: 'warning', text: `Im Buch-Diagramm folgt hier ${expectedBookSan} – probiere es nochmal!` });
+        return false;
       }
     }
     setGame(temp);
@@ -1833,6 +2096,18 @@ export default function App() {
   };
 
   const handleSquareClick = ({ square }) => {
+    if (mode === 'drills' && drillSubMode === 'tactic_scan' && tacticScanActive && tacticScanTarget) {
+      if (tacticScanTarget.targets.includes(square)) {
+        playMoveSound(false);
+        setTacticScanScore((s) => s + 1);
+        setTacticScanFeedback({ ok: true, text: `✓ Volltreffer auf ${square}!` });
+        loadNextTacticScanChallenge();
+      } else {
+        setTacticScanFeedback({ ok: false, text: `✗ ${square} passt nicht – schau genau nach Schachs / hängenden Figuren!` });
+      }
+      return;
+    }
+
     if (mode === 'drills' && drillSubMode === 'coords' && coordActive) {
       if (square === coordTarget) {
         playMoveSound(false);
@@ -1954,6 +2229,9 @@ export default function App() {
       const a = sanToArrow(currentQuiz.bestMove, '#22c55e');
       if (a) arrows.push(a);
     } else if (mode === 'pgn') {
+      if (opponentThreat?.from && opponentThreat?.to) {
+        return [{ startSquare: opponentThreat.from, endSquare: opponentThreat.to, color: 'rgba(239, 68, 68, 0.92)' }];
+      }
       if (pgnSubTab === 'analysis' && activeKeyMoment && keyMomentResult) {
         if (activeKeyMoment.from && activeKeyMoment.to) {
           arrows.push({
@@ -2001,7 +2279,7 @@ export default function App() {
           if (a) arrows.push(a);
         }
       }
-    } else if (mode === 'book' && activeBookDiagram && bookMoveIdx < activeBookDiagram.moves.length) {
+    } else if (mode === 'book' && !bookPlayAlongMode && activeBookDiagram && bookMoveIdx < activeBookDiagram.moves.length) {
       const a = sanToArrow(activeBookDiagram.moves[bookMoveIdx], '#818cf8');
       if (a) arrows.push(a);
     }
@@ -2013,6 +2291,7 @@ export default function App() {
     sparringAutoOpponent,
     isSparringStockfishTurn,
     sparringHintLevel,
+    opponentThreat,
     activeKeyMoment,
     keyMomentResult,
     moveHistory.length,
@@ -2334,20 +2613,26 @@ export default function App() {
         const gm = gamesList[i];
         try {
           const rep = useDeep
-            ? await deepAnalyzeOwnGame(
+            ? await analyzeOwnGameDeep(
                 gm.pgn,
                 gm.userSide || 'white',
-                (fenPos) => sfRef.current.evaluateOnce(fenPos, 9),
-                (done, tot) => {
-                  setBatchScanProgress({ current: i + 1, total: gamesList.length, isDeep: true, plyText: `${done}/${tot}` });
+                sfRef.current,
+                (done, tot, phaseLabel) => {
+                  setBatchScanProgress({
+                    current: i + 1,
+                    total: gamesList.length,
+                    isDeep: true,
+                    plyText: `${phaseLabel ? `${phaseLabel} ` : ''}${done}/${tot}`
+                  });
                 },
-                4
+                4,
+                () => batchCancelRef.current
               )
             : await analyzeOwnGame(gm.pgn, gm.userSide || 'white', 4);
           lastReport = rep;
           scannedCount++;
           const sig = makeGameSig(rep);
-          setGameArchive((prev) => [rep, ...prev.filter((r) => makeGameSig(r) !== sig)].slice(0, 50));
+          setGameArchive((prev) => [rep, ...prev.filter((r) => makeGameSig(r) !== sig)].slice(0, 500));
           if (rep.blunders?.length > 0) {
             setBlunderPuzzles((prev) => {
               const seen = new Set(prev.map((p) => `${p.fen}|${p.blunderMove}`));
@@ -2371,6 +2656,199 @@ export default function App() {
       batchCancelRef.current = false;
       setBatchScanProgress(null);
     }
+  };
+
+  const animateSanLineOnBoard = (startFen, sanMoves, labelPrefix) => {
+    linePlayTimerRef.current.forEach((t) => clearTimeout(t));
+    linePlayTimerRef.current = [];
+    if (!startFen || !Array.isArray(sanMoves) || sanMoves.length === 0) return;
+
+    setIsPlayingLine(true);
+    setIsExploringAnalysis(true);
+    setOpponentThreat(null);
+    const replay = new Chess(startFen);
+    loadBoardPosition(startFen, scanSide === 'black' ? 'black' : 'white');
+
+    const played = [];
+    sanMoves.slice(0, 5).forEach((san, idx) => {
+      const timer = setTimeout(() => {
+        try {
+          const mv = replay.move(san);
+          if (mv) {
+            played.push(mv.san);
+            setGame(new Chess(replay.fen()));
+            setFen(replay.fen());
+            setMoveHistory([...played]);
+            playMoveSound(Boolean(mv.captured));
+            setFeedback({ type: 'info', text: `${labelPrefix}: ${played.join(' ')}` });
+          }
+        } catch {}
+        if (idx === Math.min(5, sanMoves.length) - 1) setIsPlayingLine(false);
+      }, (idx + 1) * 750);
+      linePlayTimerRef.current.push(timer);
+    });
+  };
+
+  const handlePlayRefutationLine = async (pt) => {
+    if (!pt || !pt.fen) return;
+    let pv = pt.refutationPv || [];
+    if (pv.length === 0 && sfRef.current) {
+      setIsPlayingLine(true);
+      try {
+        const res = await sfRef.current.evaluateFenOnce(pt.fen, 10);
+        sfRef.current.endBatchMode();
+        pv = res?.pvSans || (res?.bestMove?.san ? [res.bestMove.san] : []);
+      } catch { sfRef.current.endBatchMode(); }
+    }
+    if (pv.length === 0) {
+      setIsPlayingLine(false);
+      setFeedback({ type: 'info', text: 'Keine erzwungene Widerlegungsvariante gefunden.' });
+      return;
+    }
+    animateSanLineOnBoard(pt.fen, pv, `Widerlegung nach ${pt.san}`);
+  };
+
+  const handlePlayBestLine = async (pt) => {
+    if (!pt || !pt.fenBefore) return;
+    let pv = pt.bestLinePv || [];
+    if (pv.length <= 1 && sfRef.current) {
+      setIsPlayingLine(true);
+      try {
+        const res = await sfRef.current.evaluateFenOnce(pt.fenBefore, 10);
+        sfRef.current.endBatchMode();
+        pv = res?.pvSans || (pt.bestMove ? [pt.bestMove] : []);
+      } catch { sfRef.current.endBatchMode(); }
+    }
+    if (pv.length === 0 && pt.bestMove) pv = [pt.bestMove];
+    animateSanLineOnBoard(pt.fenBefore, pv, `Bessere Fortsetzung (${pt.bestMove || pv[0]})`);
+  };
+
+  const handleCheckOpponentThreat = async () => {
+    if (!sfRef.current || !fen) return;
+    setIsCheckingThreat(true);
+    try {
+      const threat = await sfRef.current.evaluateThreat(fen, 9);
+      if (threat) {
+        setOpponentThreat(threat);
+        setFeedback({ type: 'warning', text: `Gegner-Drohung: ${threat.san} (${(threat.pvSans || [threat.san]).slice(0, 4).join(' ')})` });
+      } else {
+        setOpponentThreat(null);
+        setFeedback({ type: 'info', text: 'Kein Nullzug-Check möglich (König steht bereits im Schach oder Partie beendet).' });
+      }
+    } finally {
+      setIsCheckingThreat(false);
+    }
+  };
+
+  const handleSaveOpeningGap = (review, gapPly) => {
+    const pt = review?.timeline?.[gapPly];
+    const res = saveOpeningGapToCustomDrill({
+      timeline: review?.timeline || [],
+      gapPly,
+      userSide: review?.userSide || 'white',
+      openingName: review?.opening?.name || 'Eigene Partie',
+      recommendedReply: pt?.bestMove || null
+    });
+    setGapSaveNotice(res.msg);
+    if (res.ok) logTraining(1);
+  };
+
+  const applyCoachTourStep = (idx) => {
+    const moments = gameReview?.coachMoments || [];
+    if (idx < 0 || idx >= moments.length) return;
+    const mom = moments[idx];
+    const pt = gameReview?.timeline?.[mom.ply];
+    if (!pt) return;
+    setCoachTourIndex(idx);
+    setOpponentThreat(null);
+    if (mom.activeSolve && pt.bestMove && pt.bestMove !== pt.san) {
+      setActiveKeyMoment(pt);
+      setKeyMomentResult(null);
+      setActiveReviewPly(pt.ply);
+      setIsExploringAnalysis(false);
+      loadBoardPosition(pt.fenBefore, scanSide === 'black' ? 'black' : 'white');
+      setFeedback({ type: 'info', text: `Coach-Tour ${idx + 1}/${moments.length} (${mom.label}): Finde einen besseren Zug als ${pt.san}!` });
+    } else {
+      jumpToReviewPly(pt.ply);
+      setFeedback({ type: 'success', text: `Coach-Tour ${idx + 1}/${moments.length} (${mom.label}): Zug ${pt.moveNum} (${pt.san}).` });
+    }
+  };
+
+  // --- v11 MASTER HANDLERS ---
+  const handleEvalAnswer = (drill, choiceId) => {
+    setEvalAnswered(choiceId);
+    logTraining(1);
+    const ok = drill.answer === choiceId;
+    setFeedback({
+      type: ok ? 'success' : 'error',
+      text: ok ? `Exakt eingeschätzt (${drill.trueEval})!` : `Die objektive Bewertung ist ${drill.trueEval}.`
+    });
+  };
+
+  const handleLoadLichessDaily = async () => {
+    setLichessErr('');
+    setLichessLoading(true);
+    try {
+      const puz = await fetchLichessDailyPuzzle();
+      setLichessPuzzle(puz);
+      setQuizSubMode('plan');
+      loadBoardPosition(puz.fen, puz.side);
+      setFeedback({ type: 'info', text: `Lichess-Tagespuzzle (${puz.rating} Elo) geladen – ziehe auf dem Brett!` });
+    } catch (err) {
+      setLichessErr(err.message || 'Fehler beim Laden.');
+    } finally {
+      setLichessLoading(false);
+    }
+  };
+
+  const handlePawnBlitzAnswer = (ans) => {
+    const cur = PAWN_BLITZ_DRILLS[pawnBlitzIndex % PAWN_BLITZ_DRILLS.length];
+    if (!cur) return;
+    setPawnBlitzAnswered(ans);
+    const ok = ans === cur.answer;
+    logTraining(1);
+    setPawnBlitzScore((s) => ({ right: s.right + (ok ? 1 : 0), total: s.total + 1 }));
+    setFeedback({ type: ok ? 'success' : 'error', text: ok ? 'Blitzschnell richtig berechnet!' : 'Knapp daneben – sieh dir die Begründung an!' });
+  };
+
+  const loadNextTacticScanChallenge = () => {
+    const pool = [...STRATEGY_QUIZZES, ...BLUNDER_PREVENTER_DRILLS];
+    for (let tries = 0; tries < 25; tries++) {
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      if (!pick?.fen) continue;
+      try {
+        const g = new Chess(pick.fen);
+        const legals = g.moves({ verbose: true });
+        const checks = [...new Set(legals.filter((m) => m.san.includes('+')).map((m) => m.to))];
+        const captures = [...new Set(legals.filter((m) => m.captured && m.captured !== 'p').map((m) => m.to))];
+        if (checks.length > 0 && (Math.random() < 0.55 || captures.length === 0)) {
+          setTacticScanTarget({
+            fen: pick.fen,
+            targets: checks,
+            prompt: `Tippe ein Feld an, auf dem ${g.turn() === 'w' ? 'Weiß' : 'Schwarz'} sofort SCHACH geben kann!`
+          });
+          loadBoardPosition(pick.fen, g.turn() === 'b' ? 'black' : 'white');
+          return;
+        }
+        if (captures.length > 0) {
+          setTacticScanTarget({
+            fen: pick.fen,
+            targets: captures,
+            prompt: `Tippe eine gegnerische Figur (kein Bauer) an, die ${g.turn() === 'w' ? 'Weiß' : 'Schwarz'} sofort SCHLAGEN kann!`
+          });
+          loadBoardPosition(pick.fen, g.turn() === 'b' ? 'black' : 'white');
+          return;
+        }
+      } catch {}
+    }
+  };
+
+  const handleStartTacticScan = () => {
+    setTacticScanScore(0);
+    setTacticScanTimeLeft(60);
+    setTacticScanFeedback(null);
+    setTacticScanActive(true);
+    loadNextTacticScanChallenge();
   };
 
   const handleCopyFen = () => {
@@ -2469,7 +2947,7 @@ export default function App() {
           <div className="flex items-center gap-1.5 max-w-full">
             <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
               {[
-                { id: 'dashboard', label: 'Heute', icon: Target, activeCls: 'bg-amber-500 text-stone-950' },
+                { id: 'dashboard', label: 'Ich', icon: User, activeCls: 'bg-amber-500 text-stone-950' },
                 { id: 'openings', label: 'Eröffnungen', icon: Compass, activeCls: 'bg-sky-400 text-stone-950', prefetch: true },
                 { id: 'sparring', label: 'Sparring', icon: Swords, activeCls: 'bg-emerald-600 text-white' },
                 { id: 'quiz', label: 'Quiz', icon: Brain, activeCls: 'bg-amber-500 text-stone-950' },
@@ -3029,9 +3507,18 @@ export default function App() {
               quizTotal={STRATEGY_QUIZZES.length}
               woodpecker={woodpecker}
               bpScore={bpScore}
+              survivalBest={survivalBest}
+              blunderPuzzles={blunderPuzzles}
               gameArchive={gameArchive}
               openingStats={openingStats}
               activityLog={activityLog}
+              goalPlan={goalPlan}
+              onSaveGoalPlan={setGoalPlan}
+              onOpenBlunderPuzzle={(bp) => {
+                setSelectedBlunderId(bp.id);
+                setPgnSubTab('blunders');
+                handleSwitchMode('pgn');
+              }}
               onNavigate={(target) => handleSwitchMode(target)}
               onOpenOpeningPack={handleOpenOpeningPack}
               onOpenOpeningDrills={handleOpenOpeningDrills}
@@ -3073,6 +3560,10 @@ export default function App() {
               sparringExam={sparringExam}
               onStartSparringExam={handleStartSparringExam}
               onStopSparringExam={handleStopSparringExam}
+              ownGameEndgames={ownGameEndgames}
+              onStartOwnGameSparring={(eg) => handleStartCustomSparring(eg.fen, eg.side, `${eg.title} (${eg.subtitle})`)}
+              sparringMedals={sparringMedals}
+              sparringPrecision={sparringPrecision}
               moveHistory={moveHistory}
               smartWinReady={
                 currentSparring.goalType === 'win' &&
@@ -3124,6 +3615,17 @@ export default function App() {
               onVizAnswer={handleVizAnswer}
               onPlayVizSequence={handlePlayVizSequence}
               onStartMiniWoodpecker={handleStartMiniWoodpecker}
+              evalDrills={EVAL_ESTIMATOR_DRILLS}
+              evalIndex={evalIndex}
+              setEvalIndex={setEvalIndex}
+              evalAnswered={evalAnswered}
+              onEvalAnswer={handleEvalAnswer}
+              woodpeckerHistory={woodpeckerHistory}
+              lichessPuzzle={lichessPuzzle}
+              lichessLoading={lichessLoading}
+              lichessErr={lichessErr}
+              onLoadLichessDaily={handleLoadLichessDaily}
+              onCloseLichessDaily={() => setLichessPuzzle(null)}
             />
           )}
 
@@ -3133,7 +3635,10 @@ export default function App() {
               setDrillSubMode={setDrillSubMode}
               bpIndex={bpIndex}
               setBpIndex={setBpIndex}
-              bpTotal={BLUNDER_PREVENTER_DRILLS.length}
+              bpTotal={activeBpPool.length}
+              bpSource={bpSource}
+              setBpSource={(src) => { setBpSource(src); setBpIndex(0); setBpAnswered(null); }}
+              ownBpCount={ownGameBpDrills.length}
               currentBp={currentBp}
               bpAnswered={bpAnswered}
               onBpAnswer={(optKey) => {
@@ -3184,6 +3689,22 @@ export default function App() {
               coordFeedback={coordFeedback}
               onStartCoordSprint={handleStartCoordSprint}
               onStopCoordSprint={handleStopCoordSprint}
+              solitaireBestMap={solitaireBestMap}
+              tacticScanActive={tacticScanActive}
+              tacticScanTimeLeft={tacticScanTimeLeft}
+              tacticScanPrompt={tacticScanTarget?.prompt || ''}
+              tacticScanScore={tacticScanScore}
+              tacticScanFeedback={tacticScanFeedback}
+              onStartTacticScan={handleStartTacticScan}
+              onStopTacticScan={() => setTacticScanActive(false)}
+              onSkipTacticScan={loadNextTacticScanChallenge}
+              pawnBlitzDrills={PAWN_BLITZ_DRILLS}
+              pawnBlitzIndex={pawnBlitzIndex}
+              setPawnBlitzIndex={setPawnBlitzIndex}
+              pawnBlitzAnswered={pawnBlitzAnswered}
+              pawnBlitzTimeLeft={pawnBlitzTimeLeft}
+              pawnBlitzScore={pawnBlitzScore}
+              onPawnBlitzAnswer={handlePawnBlitzAnswer}
               currentSolitaire={currentSolitaire}
               setSelectedSolitaireId={setSelectedSolitaireId}
               solPoints={solPoints}
@@ -3239,6 +3760,30 @@ export default function App() {
               onOpenBookChapter={(chId) => {
                 setSelectedChapterId(chId);
                 handleSwitchMode('book');
+              }}
+              onOpenSparringGroup={(grp) => {
+                setSparringGroup(grp);
+                handleSwitchMode('sparring');
+              }}
+              onSparFromAnalysisPos={(title) =>
+                handleStartCustomSparring(fen, scanSide === 'black' ? 'black' : 'white', title)
+              }
+              onPlayRefutationLine={handlePlayRefutationLine}
+              onPlayBestLine={handlePlayBestLine}
+              isPlayingLine={isPlayingLine}
+              opponentThreat={opponentThreat}
+              isCheckingThreat={isCheckingThreat}
+              onCheckOpponentThreat={handleCheckOpponentThreat}
+              onClearOpponentThreat={() => setOpponentThreat(null)}
+              onSaveOpeningGap={handleSaveOpeningGap}
+              gapSaveNotice={gapSaveNotice}
+              coachTourIndex={coachTourIndex}
+              onStartCoachTour={(idx) => applyCoachTourStep(idx)}
+              onStepCoachTour={(idx) => applyCoachTourStep(idx)}
+              onCloseCoachTour={() => {
+                setCoachTourIndex(null);
+                setActiveKeyMoment(null);
+                setKeyMomentResult(null);
               }}
               onSelectFetchedGame={(g) => {
                 setScanPgnInput(g.pgn);
@@ -3336,6 +3881,10 @@ export default function App() {
               onSaveBookNote={handleSaveBookNote}
               bookBookmarks={bookBookmarks}
               onToggleBookBookmark={handleToggleBookBookmark}
+              glossaryTerms={CHESS_GLOSSARY}
+              recommendedChapterIds={recommendedChapterIds}
+              bookPlayAlongMode={bookPlayAlongMode}
+              setBookPlayAlongMode={setBookPlayAlongMode}
             />
           )}
         </div>
@@ -3346,7 +3895,7 @@ export default function App() {
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#110e0b]/98 border-t border-amber-900/35 px-1 py-1.5 shadow-[0_-6px_24px_rgba(0,0,0,0.65)]">
         <div className="grid grid-cols-7 gap-0.5">
           {[
-            { id: 'dashboard', label: 'Heute', icon: Target },
+            { id: 'dashboard', label: 'Ich', icon: User },
             { id: 'openings', label: 'Eröffn.', icon: Compass },
             { id: 'sparring', label: 'Sparring', icon: Swords },
             { id: 'quiz', label: 'Quiz', icon: Brain },
