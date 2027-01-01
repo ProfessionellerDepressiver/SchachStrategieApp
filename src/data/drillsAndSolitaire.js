@@ -35,12 +35,12 @@ export const BLUNDER_PREVENTER_DRILLS = [
     title: 'Philidor-Verteidigung: Timing ist alles!',
     rating: '1600 Elo',
     side: 'black',
-    fen: '4k3/8/r7/4K3/4P3/8/8/R7 b - - 0 1',
-    optionA: { move: 'Rb6', label: 'Tb6' },
+    fen: '4k3/r7/8/4K3/4P3/8/7R/8 b - - 0 1',
+    optionA: { move: 'Ra6', label: 'Ta6' },
     optionB: { move: 'Ra1', label: 'Ta1' },
     safeOption: 'A',
     explanation:
-      'Mit ...Tb6! hältst du die 6. Reihe und rettest Remis. Zu frühes ...Ta1? verliert sofort nach Kf6! (der weiße König versteckt sich vor dem Bauern)!'
+      'Mit ...Ta6! hältst du die 6. Reihe und rettest Remis. Zu frühes ...Ta1? verliert sofort nach Kf6! (der weiße König versteckt sich vor dem Bauern)!'
   },
   {
     id: 'bp-4',

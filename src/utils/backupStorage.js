@@ -15,7 +15,9 @@ export const STRATEGY_BACKUP_KEYS = [
   'schach_v4_book_notes',
   'schach_v4_survival_best',
   'schach_v4_coord_best',
-  'schach_v4_last_backup_at'
+  'schach_v4_last_backup_at',
+  'schach_v4_book_bookmarks',
+  'schach_v4_usernames'
 ];
 
 export const OPENINGS_BACKUP_KEYS = [

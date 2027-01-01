@@ -166,11 +166,11 @@ export const SPARRING_ENDGAMES = [
     goalType: 'draw',
     targetMoves: 10,
     side: 'black',
-    fen: '4k3/8/r7/4K3/4P3/8/8/R7 b - - 0 1',
-    hintMove: 'Rb6',
+    fen: '4k3/r7/8/4K3/4P3/8/7R/8 b - - 0 1',
+    hintMove: 'Ra6',
     blunderThreshold: 1.8,
     concept:
-      'Halte deinen Turm auf der 6. Reihe (...Tb6!), bis Weiß e5 zieht! Erst NACH e5 gehst du auf die 1. Reihe (...Tc1!) für Dauerschach von hinten.',
+      'Halte deinen Turm auf der 6. Reihe (...Ta6!), bis Weiß e5 zieht! Erst NACH e5 gehst du auf die 1. Reihe (...Tc1!) für Dauerschach von hinten.',
     goalText: 'Halte 10 Züge lang gegen Stockfish Remis (Eval nahe 0.0)!'
   },
   {

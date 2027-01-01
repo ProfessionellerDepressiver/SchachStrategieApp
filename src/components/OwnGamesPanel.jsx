@@ -19,7 +19,9 @@ import {
   Target,
   Eye,
   Clock,
-  Layers
+  Layers,
+  BarChart3,
+  XCircle
 } from 'lucide-react';
 import { MOVE_CLASS_META, formatClockSec } from '../utils/gameBlunderScanner';
 
@@ -37,7 +39,9 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
   onFetchGames,
   onSelectFetchedGame,
   onBatchScanFetchedGames,
+  onCancelBatchScan,
   batchScanProgress,
+  onOpenBookChapter,
   // PGN & Scan
   scanSide,
   setScanSide,
@@ -93,6 +97,51 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
   });
   const nowMs = Date.now();
   const visibleBlunders = onlyDueBlunders ? blunderPuzzles.filter((bp) => !bp.nextDue || bp.nextDue <= nowMs) : blunderPuzzles;
+
+  const seasonSlice = gameArchive.slice(0, 10);
+  const seasonReport = (() => {
+    if (seasonSlice.length < 2) return null;
+    let totalAcc = 0, wAcc = 0, wCnt = 0, bAcc = 0, bCnt = 0;
+    const phase = { opening: 0, midgame: 0, endgame: 0 };
+    let clockGames = 0, ttErrs = 0, rushErrs = 0, totClkErrs = 0;
+    const opMap = {};
+    for (const g of seasonSlice) {
+      const acc = g.userSide === 'black' ? g.blackAccuracy : g.whiteAccuracy;
+      if (typeof acc === 'number') {
+        totalAcc += acc;
+        if (g.userSide === 'black') { bAcc += acc; bCnt++; } else { wAcc += acc; wCnt++; }
+      }
+      phase.opening += g.phaseBlunders?.opening || 0;
+      phase.midgame += g.phaseBlunders?.midgame || 0;
+      phase.endgame += g.phaseBlunders?.endgame || 0;
+      if (g.clockStats?.hasClockData) {
+        clockGames++;
+        ttErrs += g.clockStats.timeTroubleErrors || 0;
+        rushErrs += g.clockStats.rushErrors || 0;
+        totClkErrs += g.clockStats.totalUserErrors || 0;
+      }
+      const op = g.opening;
+      if (op && op.name && !op.name.includes('Unbekannte')) {
+        const key = op.drillPackId || op.name;
+        if (!opMap[key]) opMap[key] = { key, eco: op.eco || '', name: op.name, drillPackId: op.drillPackId || null, games: 0, errs: 0 };
+        opMap[key].games += 1;
+        opMap[key].errs += (g.phaseBlunders?.opening || 0) + (g.phaseBlunders?.midgame || 0) + (g.phaseBlunders?.endgame || 0);
+      }
+    }
+    const topOpenings = Object.values(opMap).sort((a, b) => b.errs - a.errs || b.games - a.games).slice(0, 3);
+    const worstPhase = phase.endgame >= phase.midgame && phase.endgame >= phase.opening
+      ? { label: 'Endspiel', chId: 'ch-7-endgame-strategy' }
+      : phase.midgame >= phase.opening
+      ? { label: 'Mittelspiel', chId: 'ch-4-prophylaxis-calc' }
+      : { label: 'Eröffnung', chId: 'ch-9-opening-bridge' };
+    return {
+      count: seasonSlice.length,
+      avgAcc: Math.round(totalAcc / seasonSlice.length),
+      whiteAvg: wCnt > 0 ? Math.round(wAcc / wCnt) : null,
+      blackAvg: bCnt > 0 ? Math.round(bAcc / bCnt) : null,
+      phase, worstPhase, clockGames, ttErrs, rushErrs, totClkErrs, topOpenings
+    };
+  })();
 
   const opening = gameReview?.opening || null;
   const activePoint =
@@ -287,11 +336,20 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
               </div>
             )}
             {fetchedGames.length > 1 && onBatchScanFetchedGames && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <button onClick={() => onBatchScanFetchedGames(fetchedGames.slice(0, 5))} disabled={Boolean(batchScanProgress) || Boolean(deepScanProgress)} className="px-3 py-1.5 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/35 border border-cyan-500/50 text-cyan-200 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button onClick={() => onBatchScanFetchedGames(fetchedGames.slice(0, 10), false)} disabled={Boolean(batchScanProgress) || Boolean(deepScanProgress)} className="px-3 py-1.5 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/35 border border-cyan-500/50 text-cyan-200 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
                   <Layers className="w-3.5 h-3.5" />
-                  {batchScanProgress ? `Batch-Analyse: ${batchScanProgress.current}/${batchScanProgress.total} Partien…` : `Letzte ${Math.min(5, fetchedGames.length)} Partien am Stück analysieren`}
+                  {batchScanProgress && !batchScanProgress.isDeep ? `Schnell-Scan: ${batchScanProgress.current}/${batchScanProgress.total}…` : `Letzte ${Math.min(10, fetchedGames.length)} Partien scannen (Schnell)`}
                 </button>
+                <button onClick={() => onBatchScanFetchedGames(fetchedGames.slice(0, 10), true)} disabled={Boolean(batchScanProgress) || Boolean(deepScanProgress)} className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-200 font-bold text-[11px] flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                  <Cpu className="w-3.5 h-3.5" />
+                  {batchScanProgress && batchScanProgress.isDeep ? `Stockfish Deep: Partie ${batchScanProgress.current}/${batchScanProgress.total}${batchScanProgress.plyText ? ` (${batchScanProgress.plyText})` : ''}…` : `Letzte ${Math.min(10, fetchedGames.length)} mit Stockfish tief scannen`}
+                </button>
+                {batchScanProgress && onCancelBatchScan && (
+                  <button onClick={onCancelBatchScan} className="px-2.5 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/50 text-rose-200 font-bold text-[11px] flex items-center gap-1 cursor-pointer">
+                    <XCircle className="w-3.5 h-3.5" /> Stopp
+                  </button>
+                )}
               </div>
             )}
             {fetchedGames.length > 0 && (
@@ -576,6 +634,50 @@ const OwnGamesPanel = memo(function OwnGamesPanel({
           )}
 
           {/* PARTIEN-ARCHIV (Letzte 15 analysierte Partien inkl. Eröffnung) */}
+          {seasonReport && (
+            <div className="p-3.5 rounded-xl bg-gradient-to-br from-cyan-950/35 via-stone-950 to-stone-950 border border-cyan-500/40 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-extrabold text-cyan-300 flex items-center gap-1.5">
+                  <BarChart3 className="w-4 h-4" /> Saison-Report (letzte {seasonReport.count} Partien)
+                </span>
+                <span className="px-2 py-0.5 rounded bg-stone-900 border border-stone-700 font-mono font-bold text-emerald-300">
+                  Ø {seasonReport.avgAcc}%{seasonReport.whiteAvg !== null ? ` • ⬜ ${seasonReport.whiteAvg}%` : ''}{seasonReport.blackAvg !== null ? ` • ⬛ ${seasonReport.blackAvg}%` : ''}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+                <div className="p-2 rounded-lg bg-stone-900 border border-stone-800"><div className="text-stone-400">Eröffnung</div><div className="font-extrabold text-sky-300">{seasonReport.phase.opening} Fehler</div></div>
+                <div className="p-2 rounded-lg bg-stone-900 border border-stone-800"><div className="text-stone-400">Mittelspiel</div><div className="font-extrabold text-amber-300">{seasonReport.phase.midgame} Fehler</div></div>
+                <div className="p-2 rounded-lg bg-stone-900 border border-stone-800"><div className="text-stone-400">Endspiel</div><div className="font-extrabold text-rose-400">{seasonReport.phase.endgame} Fehler</div></div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-stone-900/80 border border-stone-800 rounded-lg px-2.5 py-2">
+                <span className="text-stone-200">
+                  Größter Hebel: <strong className="text-amber-300">{seasonReport.worstPhase.label}</strong>
+                  {seasonReport.clockGames > 0 && (<> • Zeitnot (&le;60s): <strong className="text-rose-300">{seasonReport.ttErrs}/{seasonReport.totClkErrs}</strong> Fehler</>)}
+                </span>
+                {onOpenBookChapter && (
+                  <button onClick={() => onOpenBookChapter(seasonReport.worstPhase.chId)} className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold cursor-pointer shrink-0">
+                    Im Buch nachlesen →
+                  </button>
+                )}
+              </div>
+              {seasonReport.topOpenings.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Häufigste Eröffnungen / Fehler-Hotspots:</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {seasonReport.topOpenings.map((op) => (
+                      <div key={op.key} className="px-2.5 py-1 rounded-lg bg-stone-900 border border-stone-700 flex items-center gap-2 text-[11px]">
+                        <span className="text-stone-100 font-semibold">{op.eco ? `${op.eco} ` : ''}{op.name} ({op.games}× • {op.errs} F.)</span>
+                        {op.drillPackId && onOpenOpeningPack && (
+                          <button onClick={() => onOpenOpeningPack(op.drillPackId)} className="text-emerald-300 hover:text-emerald-200 font-extrabold underline cursor-pointer">Üben</button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {gameArchive.length > 1 && (
             <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">

@@ -48,6 +48,7 @@ export const CHESS_BOOK_CHAPTERS = [
       openingPackId: 'queens-gambit-white',
       openingPackLabel: "Damengambit (Weiß) üben"
     },
+    miniCheck: {"question": "Was ist der Hauptzweck des Karlsbader Minderheitsangriffs (Tb1, b4-b5)?", "options": [{"id": "a", "text": "Einen schnellen Mattangriff gegen den schwarzen König starten", "correct": false}, {"id": "b", "text": "Durch b4-b5 eine dauerhafte Bauernschwäche auf c6 oder d5 erzeugen", "correct": true}, {"id": "c", "text": "Alle Schwerfiguren sofort abtauschen", "correct": false}], "explanation": "Genau! 2 Bauern (a+b) greifen 3 Bauern (a+b+c) an, um eine permanente Endspiel-Schwäche (rückständiges c6 oder Isolani d5) zu schaffen."},
     checklist: [
       'Identifiziere zuerst die 2 wichtigsten Ungleichgewichte der Stellung.',
       'Wohin zeigt deine Bauernkette? Greife auf dieser Brettseite an.',
@@ -96,6 +97,7 @@ export const CHESS_BOOK_CHAPTERS = [
       openingPackId: 'french-black',
       openingPackLabel: "Französische Struktur üben"
     },
+    miniCheck: {"question": "Wann ist ein Isolierter Damenbauer (IQP) ein Vorteil und wann eine Schwäche?", "options": [{"id": "a", "text": "Stark im Mittelspiel (Figurenaktivität & Angriff), schwach im Endspiel", "correct": true}, {"id": "b", "text": "Immer ein Nachteil in jeder Phase", "correct": false}, {"id": "c", "text": "Besonders stark im reinen Bauernendspiel", "correct": false}], "explanation": "Richtig! Der Besitzer des Isolanis sucht Angriff und behält Figuren; der Gegner blockiert d5 und tauscht ins Endspiel ab."},
     checklist: [
       'Bauern können nicht rückwärts ziehen – prüfe vor jedem Bauernzug, welche Felder du dauerhaft schwächst.',
       'Gegen eine Bauernkette greife erst die Basis (z. B. d4 mit ...c5) und dann die Spitze (e5 mit ...f6) an.',
@@ -144,6 +146,7 @@ export const CHESS_BOOK_CHAPTERS = [
       openingPackId: 'italian-white',
       openingPackLabel: "Italienisch (Weiß) üben"
     },
+    miniCheck: {"question": "Dein Gegner hat noch nicht rochiert und sein König steht auf e8. Was verlangt Dorfmans Methode?", "options": [{"id": "a", "text": "Ruhig auf dem Flügel verbessern (a3, h3)", "correct": false}, {"id": "b", "text": "Sofort dynamisch das Zentrum öffnen (z. B. d4/e5), bevor der König flieht", "correct": true}, {"id": "c", "text": "Damen abtauschen, um sicher zu stehen", "correct": false}], "explanation": "Exakt! Entwicklungsvorsprung und unrochierter König sind flüchtige dynamische Faktoren – sie verlangen sofortige Öffnung von Linien!"},
     checklist: [
       'Gegnerischer König noch in der Mitte? Sofort Bauernhebel zur Linienöffnung suchen!',
       'Geschlossenes Zentrum + Raumvorteil? Keine Eile – erst alle Figuren perfekt umgruppieren („The Squeeze“).',
@@ -192,6 +195,7 @@ export const CHESS_BOOK_CHAPTERS = [
       openingPackId: 'ruy-lopez-white',
       openingPackLabel: "Spanische Partie (Weiß) üben"
     },
+    miniCheck: {"question": "Welche Frage stellst du dir nach Dvoretsky VOR jedem eigenen Planzug?", "options": [{"id": "a", "text": "Was ist der stärkste Plan meines Gegners, wenn er jetzt zweimal ziehen dürfte?", "correct": true}, {"id": "b", "text": "Wie kann ich am schnellsten meine Dame entwickeln?", "correct": false}, {"id": "c", "text": "Kann ich sofort ein Bauernopfer bringen?", "correct": false}], "explanation": "Perfekt! Wer gegnerische Befreiungshebel (...b5, ...d5, ...f5) rechtzeitig stoppt, gewinnt strategische Partien fast mühelos."},
     checklist: [
       'Vor jedem Zug: „Was will mein Gegner ziehen, wenn ich passe?“',
       'Immer zuerst Schachs, Schlagzüge und Drohungen für BEIDE Seiten prüfen.',
@@ -240,6 +244,7 @@ export const CHESS_BOOK_CHAPTERS = [
       openingPackId: 'italian-white',
       openingPackLabel: "Italienisch: Manöver üben"
     },
+    miniCheck: {"question": "Warum spielt man im Spanier oft das scheinbar langsame Manöver Sb1-d2-f1-g3?", "options": [{"id": "a", "text": "Weil man keinen anderen legalen Zug hat", "correct": false}, {"id": "b", "text": "Um die schlechteste Figur auf den Traum-Angriffsposten f5/g3 umzugruppieren", "correct": true}, {"id": "c", "text": "Um den eigenen König auf g1 einzumauern", "correct": false}], "explanation": "Genau! In geschlossenen Zentren zählt langfristige Figuren-Qualität mehr als 1–2 Tempi – Karpows Spezialität!"},
     checklist: [
       'Frage in ruhigen Stellungen: „Welche meiner Figuren arbeitet gerade nicht mit?“',
       'Vorposten sichern: Betoniere deinen Springer auf e5/d5 mit Bauern ab.',
@@ -288,6 +293,7 @@ export const CHESS_BOOK_CHAPTERS = [
       openingPackId: 'french-black',
       openingPackLabel: "Französisch (Angriff/Abwehr)"
     },
+    miniCheck: {"question": "Welche 3 Bedingungen müssen für das klassische Greek Gift (Lxh7+) fast immer erfüllt sein?", "options": [{"id": "a", "text": "Bauer e5 verhindert ...Sf6, Springer kann nach g5+ und Dame kann nach h5", "correct": true}, {"id": "b", "text": "Alle Türme müssen bereits auf der h-Linie stehen", "correct": false}, {"id": "c", "text": "Die Damen müssen bereits abgetauscht sein", "correct": false}], "explanation": "Stimmt! Ohne Verteidiger auf f6 und mit Sg5+ & Dh5 im Anschlag bricht der schwarze König fast immer zusammen."},
     checklist: [
       'Vor einem Angriff sicherstellen: Ist das Zentrum geschlossen oder unter meiner Kontrolle?',
       'Bei Greek-Gift-Stellungen: Fehlt der schwarze Springer auf f6? Dann Lxh7+! rechnen!',
@@ -336,6 +342,7 @@ export const CHESS_BOOK_CHAPTERS = [
       openingPackId: 'catalan-white',
       openingPackLabel: "Katalanisch (Endspiel-Druck)"
     },
+    miniCheck: {"question": "Was bedeutet Shereshevskys Prinzip „Nicht eilen“ (Do not hurry) im Endspiel?", "options": [{"id": "a", "text": "Langsam ziehen, um in Zeitnot zu kommen", "correct": false}, {"id": "b", "text": "Bei Gegner-Passivität erst alle eigenen Figuren (besonders den König) maximal verbessern, bevor man durchbricht", "correct": true}, {"id": "c", "text": "Niemals Bauern vorschieben", "correct": false}], "explanation": "Richtig! Durch geduldiges Verbessern und das Prinzip der zwei Schwächen überlastest du die gegnerische Verteidigung komplett."},
     checklist: [
       'Vor jedem Abtausch das entstehende Bauernendspiel genau durchrechnen.',
       'Den König sofort ins Zentrum (d3/e3/e4 bzw. d6/e6/e5) bringen.',
@@ -384,6 +391,7 @@ export const CHESS_BOOK_CHAPTERS = [
       openingPackId: 'petrov-black',
       openingPackLabel: "Petrow (Endspiel-Festung)"
     },
+    miniCheck: {"question": "Was ist der entscheidende 1. Zug in der klassischen Lucena-Gewinnstellung?", "options": [{"id": "a", "text": "Sofort mit dem König herauslaufen (Kd7?)", "correct": false}, {"id": "b", "text": "Den eigenen Turm auf die 4. Reihe stellen (Tc4!), um die Brücke zu bauen", "correct": true}, {"id": "c", "text": "Den Turm auf die 1. Reihe zurückziehen", "correct": false}], "explanation": "Genau! 1. Tc4! baut die berühmte Lucena-Brücke, damit der Turm später auf e4 die Schachs von hinten abblocken kann."},
     checklist: [
       'Turmendspiel mit Mehrbauer auf der 7. Reihe → Lucena-Brücke (4. Reihe)!',
       'Turmendspiel mit Bauer weniger → Philidor (6. Reihe bis der Bauer zieht, dann Grundreihe)!',
@@ -443,6 +451,7 @@ export const CHESS_BOOK_CHAPTERS = [
       openingPackId: 'sicilian-najdorf-black',
       openingPackLabel: 'Najdorf-Repertoire abfragen'
     },
+    miniCheck: {"question": "Woran erkennst du am schnellsten deinen richtigen Plan direkt nach der Eröffnung?", "options": [{"id": "a", "text": "An der entstandenen Bauernstruktur und den daraus folgenden Bauernhebeln", "correct": true}, {"id": "b", "text": "Indem du die Eröffnungszüge einfach bis Zug 25 auswendig lernst", "correct": false}, {"id": "c", "text": "Indem du immer am Königsflügel angreifst", "correct": false}], "explanation": "Absolut richtig! Die Eröffnung baut die Bauernstruktur – und die Struktur diktiert den gesamten Mittelspiel-Plan."},
     checklist: [
       'Prüfe am Ende deiner Eröffnung immer zuerst: Welche offene Linie und welchen Bauernhebel habe ich?',
       'Nach jeder eigenen Partie im Reiter „Partien“ schauen, ab welchem Zug das Buch verlassen wurde.',
@@ -514,10 +523,169 @@ export const CHESS_BOOK_CHAPTERS = [
       openingPackId: 'petrov-black',
       openingPackLabel: 'Petrow (Turmendspiel-Technik)'
     },
+    miniCheck: {"question": "Wo gehört dein Turm nach Tarraschs goldener Regel im Turmendspiel fast immer hin?", "options": [{"id": "a", "text": "Passiv vor den eigenen Freibauern", "correct": false}, {"id": "b", "text": "HINTER den Freibauern (egal ob es der eigene oder der gegnerische ist)", "correct": true}, {"id": "c", "text": "Immer auf die Grundreihe neben den König", "correct": false}], "explanation": "Genau! Hinter dem Freibauern gewinnt dein Turm maximale Aktivität und Reichweite."},
     checklist: [
       'Prüfe im Turmendspiel zuerst: Kann mein Turm auf die 7. Reihe oder hinter den Freibauern?',
       'Opfere lieber einen Randbauern für Turmaktivität, statt deinen Turm passiv einzumauern.',
       'Im Turmendspiel ist dein König eine starke Angriffsfigur – bring ihn aktiv Richtung Zentrum!'
+    ]
+  },
+  {
+    id: 'ch-11-minor-pieces',
+    number: 11,
+    area: 'Leichtfiguren-Endspiele',
+    title: 'Läufer vs. Springer & Farbkomplexe im Endspiel',
+    authors: 'Karpow • Silman • Capablanca',
+    readingTime: '6 Min.',
+    coversTabs: ['Endspiel-Sparring', 'Plan-Quiz', 'Eröffnungen'],
+    intro:
+      'Läufer und Springer sind nominell gleich viel wert (3 Punkte) – doch im Endspiel trennen sie oft Welten! Wer die richtigen Bauern auf die passende Farbe stellt, verwandelt eine ausgeglichene Stellung in einen einseitigen Sieg.',
+    sections: [
+      {
+        heading: '11.1 Guter Springer vs. schlechter Läufer (Bauern auf einer Farbe)',
+        body: 'Stehen die gegnerischen Bauern auf derselben Farbe wie der gegnerische Läufer (z. B. dunkle Bauern bei einem dunkelfeldrigen Läufer), wird der Läufer zum „großen Bauern“. Dein Springer dominiert dann die freien Farbkomplexe und greift die unbeweglichen Bauern an.',
+        keyTakeaway:
+          'Stelle deine eigenen Bauern im Endspiel auf die GEGENFARBE deines Läufers – und fixiere die gegnerischen Bauern auf der Farbe des feindlichen Läufers!',
+        diagram: {
+          title: 'Muster-Diagramm: Stabilisieren gegen den Läufer (1. Sd1!)',
+          fen: '8/pp3kp1/2p2p1p/3p4/3P4/2P1NP1P/PP3KP1/2b5 w - - 0 32',
+          moves: ['Nd1', 'Ke6', 'Ke2', 'Kf5'],
+          moveNotes: [
+            '1. Sd1! deckt b2 elegant ab und hält alle eigenen Bauern sicher.',
+            'Schwarz versucht seinen König zu aktivieren.',
+            'Ke2! bringt den weißen König ins Zentrum, bevor irgendetwas anbrennt.',
+            'Weiß kontrolliert das Zentrum und neutralisiert den Läufer c1 vollständig.'
+          ],
+          caption:
+            'Mit Sd1 deckt Weiß b2 ohne Bauernschwächung und aktiviert sofort den König.'
+        }
+      },
+      {
+        heading: '11.2 Wann der Läufer den Springer deklassiert (Spiel auf beiden Flügeln)',
+        body: 'Sobald Bauern auf BEIDEN Flügeln stehen und die Stellung offen ist, ist der Läufer dem Springer haushoch überlegen: Er kann in einem einzigen Zug vom Damenflügel an den Königsflügel wechseln, während der Springer 3–4 Züge braucht.',
+        keyTakeaway:
+          'Mit Läufer gegen Springer: Halte das Spiel auf beiden Flügeln offen und schaffe einen entfernten Freibauern!',
+        diagram: {
+          title: 'Muster-Diagramm: Randspringer bestrafen (1. Lxf1!)',
+          fen: '8/pp2k1p1/7p/2p5/2B5/5P1P/PP3KP1/5n2 w - - 0 35',
+          moves: ['Bxf1', 'Ke6', 'Ke3', 'Kd5'],
+          moveNotes: [
+            '1. Lxf1! nutzt sofort die taktische Schwäche des randständigen Springers aus.',
+            'Schwarz rennt mit dem König ins Zentrum.',
+            'Ke3! – mit voller Mehrfigur jetzt einfach den König aktivieren.',
+            'Weiß hat eine komplette Mehrfigur und gewinnt völlig mühelos.'
+          ],
+          caption:
+            'Randspringer im Endspiel sind extrem anfällig – prüfe immer, ob du den Springer abklemmen oder gewinnen kannst!'
+        }
+      }
+    ],
+    mistakeDiagram: {
+      title: '1500er-Fehler: Aktivität aufgeben mit 1... Lc3?',
+      fen: '6k1/pp3pp1/7p/4b3/2B1P3/1P1P2P1/P4P1P/6K1 b - - 0 30',
+      moves: ['Bc3', 'Kf1', 'Kf8', 'Ke2'],
+      caption:
+        'Statt das Traum-Blockadefeld d4 zu besetzen (...Ld4!), wandert der Läufer mit ...Lc3? ins Abseits und überlässt Weiß das Zentrum.'
+    },
+    practiceLinks: {
+      quizCategory: 'Abtausch & Transformation',
+      sparringGroup: 'Remis-Rettung',
+      openingPackId: 'nimzo-indian-black',
+      openingPackLabel: 'Nimzo-Indisch (Leichtfiguren-Meisterschaft)'
+    },
+    miniCheck: {
+      question: 'Auf welcher Felderfarbe sollten deine Bauern stehen, wenn du einen weißfeldrigen Läufer besitzt?',
+      options: [
+        { id: 'a', text: 'Möglichst auf weißen Feldern', correct: false },
+        { id: 'b', text: 'Möglichst auf dunklen Feldern (damit dein Läufer frei atmen kann)', correct: true },
+        { id: 'c', text: 'Die Felderfarbe spielt im Endspiel keine Rolle', correct: false }
+      ],
+      explanation: 'Perfekt! Bauern auf der Gegenfarbe halten deinem Läufer alle Diagonalen offen und decken gleichzeitig die andere Felderfarbe ab.'
+    },
+    checklist: [
+      'Prüfe vor jedem Leichtfiguren-Abtausch: Bleibe ich mit dem guten oder dem schlechten Läufer zurück?',
+      'Bei Bauern auf beiden Flügeln bevorzuge den Läufer; bei blockiertem Zentrum auf einem Flügel den Springer.',
+      'Halte gegnerische Springer am Brettrand – dort verlieren sie 50 % ihrer Reichweite.'
+    ]
+  },
+  {
+    id: 'ch-12-defense-psychology',
+    number: 12,
+    area: 'Verteidigung & Turnier-Praxis',
+    title: 'Aktive Verteidigung, Festungen & Zeitmanagement',
+    authors: 'Dvoretsky • Petrosjan • Aagaard',
+    readingTime: '6 Min.',
+    coversTabs: ['Eigene Partien', 'Endspiel-Sparring', 'Drills'],
+    intro:
+      'Auf dem Weg von 1500 auf 2000 Elo gewinnst du nicht nur durch bessere Angriffe – sondern indem du 50 % deiner schlechteren Stellungen zäh rettest und keine Partien mehr in Zeitnot wegwirfst!',
+    sections: [
+      {
+        heading: '12.1 Aktive Verteidigung & Festungsbau (Dvoretsky)',
+        body: 'Der größte Fehler in schlechteren Stellungen ist Passivität: Wer einfach abwartet, wird langsam erdrückt. Suche stattdessen aktiv nach drei Rettungsankern: (1) Turm-Aktivität oder Gegenschach (Philidor), (2) Abtausch aller Bauern oder Übergang in ungleichfarbige Läufer, (3) eine undurchdringliche Blockade-Festung.',
+        keyTakeaway:
+          'Ein aktiver Verteidiger mit einem Bauern weniger rettet mehr Partien als ein passiver Verteidiger mit gleichem Material!',
+        diagram: {
+          title: 'Muster-Diagramm: Philidor-Verteidigung (1... Ta6!)',
+          fen: '4k3/r7/8/4K3/4P3/8/7R/8 b - - 0 1',
+          moves: ['Ra6', 'Rh8+', 'Kf7', 'Rh7+', 'Kf8'],
+          moveNotes: [
+            '1... Ta6! besetzt die 6. Reihe – der weiße König darf niemals nach d6 oder f6!',
+            'Weiß gibt Schach, um den schwarzen König zu verdrängen.',
+            'Kf7 bleibt eng beim Bauern und hält alles zusammen.',
+            'Ein weiteres Schach bringt Weiß keinen Schritt weiter.',
+            'Kf8! Erst wenn Weiß e5 zieht, geht der Turm für Dauerschach auf die 1. Reihe.'
+          ],
+          caption:
+            'Die wichtigste Verteidigungstechnik im gesamten Schach – spart dir über dein Schachleben dutzende halbe Punkte!'
+        }
+      },
+      {
+        heading: '12.2 Zeitmanagement & Anti-Zeitnot-Regeln',
+        body: 'Schau in deiner App unter „Partien“ auf deine Zeitnot-Diagnose ([%clk]): Über 50 % aller Patzer passieren bei unter 60 Sekunden Restzeit – oder weil ein kritischer Zug in unter 5 Sekunden verblitzt wurde! Investiere deine Bedenkzeit NUR in kritischen Momenten (Strukturwechsel, Opfer, Abtausch) und spiele klare Zwangs- und Eröffnungszüge zügig.',
+        keyTakeaway:
+          'Prüfe vor jedem schnellen Zug den 2-Sekunden-Blunder-Check: „Welche Schachs, Schlagzüge und ungedeckten Figuren hat mein Gegner danach?“',
+        diagram: {
+          title: 'Muster-Diagramm: Dunkelfeldrige Blockade-Festung (1... Ld4!)',
+          fen: '6k1/pp3pp1/7p/4b3/2B1P3/1P1P2P1/P4P1P/6K1 b - - 0 30',
+          moves: ['Bd4', 'Kf1', 'Kf8', 'Ke2', 'Ke7'],
+          moveNotes: [
+            '1... Ld4! errichtet sofort die unknackbare Blockade auf dunklen Feldern.',
+            'Weiß versucht seinen König zu aktivieren.',
+            'Kf8! – der schwarze König eilt auf das ideale dunkle Feld d6/e7.',
+            'Weiß kommt nicht durch, weil alle Schlüsselpunkte dunkel sind.',
+            'Ke7! – diese Festung hält selbst gegen einen Großmeister Remis!'
+          ],
+          caption:
+            'Erkenne rechtzeitig, wann du in eine Festung abwickeln kannst – das spart enorm viel Zeit und Nerven.'
+        }
+      }
+    ],
+    mistakeDiagram: {
+      title: '1500er-Fehler: Zu früh auf die 1. Reihe (1... Ta1?)',
+      fen: '4k3/r7/8/4K3/4P3/8/7R/8 b - - 0 1',
+      moves: ['Ra1', 'Kf6', 'Rf1+', 'Ke6'],
+      caption:
+        'Durch zu frühes 1... Ta1? dringt der weiße König sofort über f6 nach e6 ein! Erst NACH weißem e5 gehört der Turm auf die 1. Reihe.'
+    },
+    practiceLinks: {
+      quizCategory: 'Prophylaxe & Dynamik',
+      sparringGroup: 'Remis-Rettung',
+      openingPackId: 'caro-kann-black',
+      openingPackLabel: 'Caro-Kann (Zähe Verteidigung)'
+    },
+    miniCheck: {
+      question: 'Was solltest du tun, wenn du eine etwas schlechtere Stellung auf dem Brett hast?',
+      options: [
+        { id: 'a', text: 'Alle Figuren passiv auf die Grundreihe stellen und abwarten', correct: false },
+        { id: 'b', text: 'Aktiv nach Festungen, ungleichfarbigen Läufern oder Gegenspiel suchen', correct: true },
+        { id: 'c', text: 'Sofort aufgeben, um Zeit zu sparen', correct: false }
+      ],
+      explanation: 'Genau! Gerade zwischen 1500 und 2000 Elo werden extrem viele gewonnene Stellungen nicht sauber verwertet, wenn der Verteidiger aktiv bleibt.'
+    },
+    checklist: [
+      'Gib nie vorschnell auf: Suche immer zuerst nach Festungen, Patt-Ressourcen oder Gegenschachs.',
+      'Nutze den 2-Sekunden-Check (Schachs, Schlagzüge, hängende Figuren) bevor du den Zug loslässt.',
+      'Prüfe nach jeder Sitzung im Tab „Partien“ deine Zeitnot-Diagnose für die letzten 10 Spiele!'
     ]
   }
 ];

@@ -14,7 +14,9 @@ import {
   ChevronsRight,
   Search,
   Layers,
-  StickyNote
+  StickyNote,
+  Bookmark,
+  Star
 } from 'lucide-react';
 
 const BookPanel = memo(function BookPanel({
@@ -33,10 +35,34 @@ const BookPanel = memo(function BookPanel({
   onOpenOpeningPack,
   onSparFromCurrentPosition,
   pawnStructures,
+  repertoireGuide,
   bookNotes,
-  onSaveBookNote
+  onSaveBookNote,
+  bookBookmarks,
+  onToggleBookBookmark
 }) {
   const [bookSubTab, setBookSubTab] = useState('chapters');
+  const [repFilter, setRepFilter] = useState('all');
+  const [miniCheckAnswers, setMiniCheckAnswers] = useState({});
+  const favoritePackIds = useMemo(() => {
+    try {
+      const raw = localStorage.getItem('uom_drill_favorites_v1');
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch { return []; }
+  }, [bookSubTab]);
+
+  const filteredRepertoireGuide = useMemo(() => {
+    const list = repertoireGuide || [];
+    const favSet = new Set(favoritePackIds);
+    const filtered = list.filter((item) => {
+      if (repFilter === 'favorites') return favSet.has(item.packId);
+      if (repFilter === 'white') return item.side === 'white';
+      if (repFilter === 'black') return item.side === 'black';
+      return true;
+    });
+    return filtered.sort((a, b) => (favSet.has(b.packId) ? 1 : 0) - (favSet.has(a.packId) ? 1 : 0));
+  }, [repertoireGuide, repFilter, favoritePackIds]);
   const [selectedStructId, setSelectedStructId] = useState(pawnStructures?.[0]?.id || 'ps-carlsbad');
   const [bookSearch, setBookSearch] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
@@ -81,14 +107,21 @@ const BookPanel = memo(function BookPanel({
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span
-            className={`font-bold text-sm flex items-center gap-1.5 ${
-              isMistake ? 'text-rose-300' : 'text-indigo-200'
-            }`}
-          >
-            {isMistake && <AlertTriangle className="w-4 h-4 shrink-0" />}
-            <span>{diagram.title}</span>
-          </span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className={`font-bold text-sm flex items-center gap-1.5 ${isMistake ? 'text-rose-300' : 'text-indigo-200'}`}>
+              {isMistake && <AlertTriangle className="w-4 h-4 shrink-0" />}
+              <span>{diagram.title}</span>
+            </span>
+            {onToggleBookBookmark && (
+              <button
+                onClick={() => onToggleBookBookmark({ title: diagram.title, fen: diagram.fen, moves: diagram.moves, moveNotes: diagram.moveNotes || null, caption: diagram.caption || '' })}
+                className={`p-1 rounded-md border cursor-pointer shrink-0 ${(bookBookmarks || []).some((bm) => bm.title === diagram.title) ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-stone-900 border-stone-700 text-stone-500 hover:text-amber-300'}`}
+                title="Diagramm als Lesezeichen speichern"
+              >
+                <Bookmark className={`w-3.5 h-3.5 ${(bookBookmarks || []).some((bm) => bm.title === diagram.title) ? 'fill-amber-400' : ''}`} />
+              </button>
+            )}
+          </div>
           <div className="flex items-center gap-1.5">
             {!isActive ? (
               <button
@@ -243,6 +276,11 @@ const BookPanel = memo(function BookPanel({
                 <Layers className="w-3.5 h-3.5" /> Strukturen ({pawnStructures.length})
               </button>
             )}
+            {repertoireGuide?.length > 0 && (
+              <button onClick={() => setBookSubTab('repertoire')} className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${bookSubTab === 'repertoire' ? 'bg-sky-500 text-stone-950' : 'bg-stone-800 text-stone-300'}`}>
+                <Star className="w-3.5 h-3.5" /> Repertoire-Guide
+              </button>
+            )}
           </div>
         </div>
 
@@ -280,6 +318,19 @@ const BookPanel = memo(function BookPanel({
           </div>
         )}
 
+        {(bookBookmarks || []).length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px]">
+            <span className="text-amber-300 font-bold shrink-0 flex items-center gap-1">
+              <Bookmark className="w-3 h-3 fill-amber-400" /> Lesezeichen:
+            </span>
+            {bookBookmarks.map((bm) => (
+              <button key={bm.title} onClick={() => jumpToBookMove(bm, 0)} className="shrink-0 px-2 py-0.5 rounded-lg bg-amber-950/50 hover:bg-amber-900/60 border border-amber-500/40 text-amber-200 font-semibold cursor-pointer">
+                {bm.title.replace(/^Muster-Diagramm:\s*/i, '').slice(0, 30)}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {chapters.map((ch) => (
             <button
@@ -304,7 +355,83 @@ const BookPanel = memo(function BookPanel({
         )}
       </div>
 
-      {bookSubTab === 'structures' && currentStructure ? (
+      {bookSubTab === 'repertoire' && repertoireGuide?.length > 0 ? (
+        <div className="space-y-4 text-xs sm:text-sm text-stone-100">
+          <div className="p-4 rounded-xl bg-stone-950 border border-sky-500/40 space-y-2.5">
+            <div className="font-extrabold text-sky-300 flex items-center gap-1.5">
+              <Compass className="w-4 h-4" /> Dein Eröffnungsrepertoire → Mittelspiel- &amp; Buch-Guide
+            </div>
+            <p className="text-xs text-stone-300 leading-relaxed">
+              Jede Eröffnung aus deinem Eröffnungs-Reiter führt in bestimmte <strong>Bauernstrukturen</strong> und <strong>Buchkapitel</strong>. Pinne im Reiter <em>Eröffnungen</em> deine Hauptwaffen mit ★ an, um sie hier direkt ganz oben zu sehen!
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'all', label: `Alle (${repertoireGuide.length})` },
+                { id: 'favorites', label: `★ Meine Favoriten (${favoritePackIds.length})` },
+                { id: 'white', label: '⬜ Weiß' },
+                { id: 'black', label: '⬛ Schwarz' }
+              ].map((f) => (
+                <button key={f.id} onClick={() => setRepFilter(f.id)} className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${repFilter === f.id ? 'bg-sky-500 border-sky-400 text-stone-950' : 'bg-stone-900 border-stone-700 text-stone-300 hover:border-stone-500'}`}>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {filteredRepertoireGuide.length === 0 ? (
+            <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 text-stone-400 text-xs">
+              Noch keine Favoriten angepinnt – tippe im Reiter <strong>Eröffnungen → Abfrage</strong> bei deinen Lieblings-Eröffnungen auf den Stern (★)!
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredRepertoireGuide.map((item) => {
+                const isFav = favoritePackIds.includes(item.packId);
+                const structObj = (pawnStructures || []).find((s) => s.id === item.structureId);
+                return (
+                  <div key={item.packId} className={`p-4 rounded-xl bg-stone-950 border space-y-2.5 ${isFav ? 'border-amber-500/60' : 'border-stone-800'}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        {isFav && <Star className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />}
+                        <span className="font-extrabold text-white text-sm">{item.name}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-stone-900 border border-stone-700 font-mono text-[10px] text-amber-300">{item.eco}</span>
+                      </div>
+                      <span className="text-[11px] font-bold text-stone-400">{item.side === 'white' ? '⬜ Weiß' : '⬛ Schwarz'}</span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-stone-200 leading-relaxed">{item.bridgePlan}</p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {structObj && (
+                        <button
+                          onClick={() => {
+                            setSelectedStructId(structObj.id);
+                            setBookSubTab('structures');
+                            jumpToBookMove({ title: structObj.name, fen: structObj.fen, moves: structObj.moves, caption: structObj.source }, 0);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 text-xs font-bold cursor-pointer"
+                        >
+                          Struktur: {structObj.name} →
+                        </button>
+                      )}
+                      {(item.chapterIds || []).map((cid) => {
+                        const ch = chapters.find((c) => c.id === cid);
+                        if (!ch) return null;
+                        return (
+                          <button key={cid} onClick={() => { setSelectedChapterId(cid); setBookSubTab('chapters'); }} className="px-2.5 py-1 rounded-lg bg-indigo-950/70 hover:bg-indigo-800/70 border border-indigo-500/40 text-indigo-200 text-xs font-bold cursor-pointer">
+                            Kap. {ch.number}
+                          </button>
+                        );
+                      })}
+                      {onOpenOpeningPack && (
+                        <button onClick={() => onOpenOpeningPack(item.packId)} className="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-200 text-xs font-bold cursor-pointer">
+                          Abfragen →
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : bookSubTab === 'structures' && currentStructure ? (
         <div className="space-y-4 text-sm sm:text-[15px] leading-[1.65] text-stone-100">
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             {pawnStructures.map((st) => (
@@ -399,6 +526,41 @@ const BookPanel = memo(function BookPanel({
           renderDiagramBox(currentChapter.mistakeDiagram, true)}
 
         {/* Kapitel-Checkliste */}
+        {currentChapter.miniCheck && (
+          <div className="p-4 rounded-xl bg-gradient-to-br from-indigo-950/45 to-stone-950 border border-indigo-500/45 space-y-2.5">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-300">
+              Verständnis-Check (Kapitel {currentChapter.number})
+            </div>
+            <p className="text-sm font-bold text-white leading-snug">{currentChapter.miniCheck.question}</p>
+            <div className="space-y-1.5">
+              {currentChapter.miniCheck.options.map((opt) => {
+                const ans = miniCheckAnswers[currentChapter.id];
+                const picked = ans === opt.id;
+                let cls = 'bg-stone-900 border-stone-700 hover:border-indigo-400 text-stone-100';
+                if (ans) {
+                  cls = opt.correct ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200' : picked ? 'bg-rose-950/60 border-rose-500 text-rose-200' : 'bg-stone-900/50 border-stone-800 text-stone-500';
+                }
+                return (
+                  <button
+                    key={opt.id}
+                    disabled={Boolean(ans)}
+                    onClick={() => setMiniCheckAnswers((prev) => ({ ...prev, [currentChapter.id]: opt.id }))}
+                    className={`w-full text-left p-2.5 rounded-xl border text-xs sm:text-sm font-medium cursor-pointer disabled:cursor-default transition ${cls}`}
+                  >
+                    <strong className="uppercase mr-1.5">{`${opt.id})`}</strong>
+                    {opt.text}
+                  </button>
+                );
+              })}
+            </div>
+            {miniCheckAnswers[currentChapter.id] && (
+              <div className="p-2.5 rounded-lg bg-stone-900/90 border border-stone-700 text-xs sm:text-sm text-emerald-200">
+                {currentChapter.miniCheck.explanation}
+              </div>
+            )}
+          </div>
+        )}
+
         {currentChapter.checklist?.length > 0 && (
           <div className="p-4 rounded-xl bg-stone-950/90 border border-stone-800 space-y-2">
             <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">

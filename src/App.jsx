@@ -36,6 +36,7 @@ import { SPARRING_ENDGAMES } from './data/sparringEndgames';
 import { STRATEGY_QUIZZES } from './data/strategyQuizzes';
 import { CHESS_BOOK_CHAPTERS } from './data/chessBookTheory';
 import { PAWN_STRUCTURES } from './data/pawnStructureAtlas';
+import { REPERTOIRE_BOOK_GUIDE } from './data/repertoireBookGuide';
 import { VISUALIZATION_DRILLS } from './data/visualizationDrills';
 import BoardEditorModal from './components/BoardEditorModal';
 import { readActivityLog, recordTrainingAction } from './utils/trainingHistory';
@@ -89,6 +90,8 @@ const LS_BLUNDER_PUZZLES = 'schach_v4_blunder_puzzles';
 const LS_GAME_REVIEW = 'schach_v4_game_review';
 const LS_GAME_ARCHIVE = 'schach_v4_game_archive';
 const LS_BOOK_NOTES = 'schach_v4_book_notes';
+const LS_BOOK_BOOKMARKS = 'schach_v4_book_bookmarks';
+const LS_USERNAMES = 'schach_v4_usernames';
 const LS_SURVIVAL_BEST = 'schach_v4_survival_best';
 const LS_COORD_BEST = 'schach_v4_coord_best';
 const LS_THEME = BOARD_THEME_STORAGE_KEY;
@@ -229,6 +232,9 @@ export default function App() {
   const logTraining = (weight = 1) => setActivityLog(recordTrainingAction(weight));
 
   const [bookNotes, setBookNotes] = useState(() => readMigratedJson(LS_BOOK_NOTES, {}));
+  const [bookBookmarks, setBookBookmarks] = useState(() => readMigratedJson(LS_BOOK_BOOKMARKS, []));
+  const [savedUsernames, setSavedUsernames] = useState(() => readMigratedJson(LS_USERNAMES, { chesscom: '', lichess: '' }));
+  const batchCancelRef = useRef(false);
   const [boardEditorOpen, setBoardEditorOpen] = useState(false);
 
   const [sparringClockPreset, setSparringClockPreset] = useState('off');
@@ -285,7 +291,10 @@ export default function App() {
   // --- EIGENE PARTIEN + USERNAME IMPORT + ARCHIV + PGN ---
   const [pgnSubTab, setPgnSubTab] = useState('blunders');
   const [fetchPlatform, setFetchPlatform] = useState('chesscom');
-  const [fetchUsername, setFetchUsername] = useState('');
+  const [fetchUsername, setFetchUsername] = useState(() => {
+    const u = readMigratedJson(LS_USERNAMES, { chesscom: '', lichess: '' });
+    return u.chesscom || '';
+  });
   const [fetchedGames, setFetchedGames] = useState([]);
   const [isFetchingGames, setIsFetchingGames] = useState(false);
   const [fetchError, setFetchError] = useState('');
@@ -335,6 +344,14 @@ export default function App() {
     }, 350);
     return () => clearTimeout(t);
   }, [bookNotes]);
+
+  useEffect(() => {
+    try { localStorage.setItem(LS_BOOK_BOOKMARKS, JSON.stringify(bookBookmarks)); } catch {}
+  }, [bookBookmarks]);
+
+  useEffect(() => {
+    setFetchUsername(savedUsernames[fetchPlatform] || '');
+  }, [fetchPlatform]);
 
   useEffect(() => {
     const baseSec = sparringClockPreset === '5+0' ? 300 : sparringClockPreset === '1+1' ? 60 : 180;
@@ -1335,6 +1352,14 @@ export default function App() {
   // --- USERNAME FETCH + FAST/DEEP SCAN ---
   const handleFetchGames = async () => {
     setFetchError('');
+    const cleanU = (fetchUsername || '').trim();
+    if (cleanU) {
+      setSavedUsernames((prev) => {
+        const next = { ...prev, [fetchPlatform]: cleanU };
+        try { localStorage.setItem(LS_USERNAMES, JSON.stringify(next)); } catch {}
+        return next;
+      });
+    }
     setIsFetchingGames(true);
     try {
       const games =
@@ -2278,19 +2303,51 @@ export default function App() {
     setCoordFeedback(null);
   };
 
-  const handleBatchScanFetchedGames = async (gamesList) => {
+  const handleToggleBookBookmark = (diag) => {
+    setBookBookmarks((prev) =>
+      prev.some((b) => b.title === diag.title)
+        ? prev.filter((b) => b.title !== diag.title)
+        : [diag, ...prev].slice(0, 20)
+    );
+  };
+
+  const handleCancelBatchScan = () => {
+    batchCancelRef.current = true;
+  };
+
+  const makeGameSig = (rep) => {
+    const firstMoves = (rep.timeline || []).slice(1, 5).map((p) => p.san).join(',');
+    return `${rep.whiteName}|${rep.blackName}|${rep.result}|${rep.timeline?.length || 0}|${firstMoves}`;
+  };
+
+  const handleBatchScanFetchedGames = async (gamesList, useDeep = false) => {
     if (!Array.isArray(gamesList) || gamesList.length === 0) return;
     setScanError('');
-    setBatchScanProgress({ current: 0, total: gamesList.length });
+    batchCancelRef.current = false;
+    setBatchScanProgress({ current: 0, total: gamesList.length, isDeep: useDeep, plyText: '' });
     let lastReport = null;
+    let scannedCount = 0;
     try {
       for (let i = 0; i < gamesList.length; i++) {
-        setBatchScanProgress({ current: i + 1, total: gamesList.length });
+        if (batchCancelRef.current) break;
+        setBatchScanProgress({ current: i + 1, total: gamesList.length, isDeep: useDeep, plyText: '' });
         const gm = gamesList[i];
         try {
-          const rep = await analyzeOwnGame(gm.pgn, gm.userSide || 'white', 3);
+          const rep = useDeep
+            ? await deepAnalyzeOwnGame(
+                gm.pgn,
+                gm.userSide || 'white',
+                (fenPos) => sfRef.current.evaluateOnce(fenPos, 9),
+                (done, tot) => {
+                  setBatchScanProgress({ current: i + 1, total: gamesList.length, isDeep: true, plyText: `${done}/${tot}` });
+                },
+                4
+              )
+            : await analyzeOwnGame(gm.pgn, gm.userSide || 'white', 4);
           lastReport = rep;
-          setGameArchive((prev) => [rep, ...prev.filter((r) => r.id !== rep.id)].slice(0, 30));
+          scannedCount++;
+          const sig = makeGameSig(rep);
+          setGameArchive((prev) => [rep, ...prev.filter((r) => makeGameSig(r) !== sig)].slice(0, 50));
           if (rep.blunders?.length > 0) {
             setBlunderPuzzles((prev) => {
               const seen = new Set(prev.map((p) => `${p.fen}|${p.blunderMove}`));
@@ -2302,10 +2359,16 @@ export default function App() {
       }
       if (lastReport) {
         setGameReview(lastReport);
-        logTraining(3);
-        setFeedback({ type: 'success', text: `Batch-Analyse fertig: ${gamesList.length} Partien ausgewertet & ins Archiv + Dashboard übernommen!` });
+        logTraining(Math.min(5, scannedCount));
+        setFeedback({
+          type: 'success',
+          text: batchCancelRef.current
+            ? `Batch-Analyse gestoppt nach ${scannedCount} Partien (Ergebnisse gespeichert!).`
+            : `10-Partien-Scan fertig (${useDeep ? 'Stockfish Tief' : 'Schnell'}): ${scannedCount} Partien ausgewertet & im Saison-Report + Dashboard aktualisiert!`
+        });
       }
     } finally {
+      batchCancelRef.current = false;
       setBatchScanProgress(null);
     }
   };
@@ -3171,7 +3234,12 @@ export default function App() {
               fetchError={fetchError}
               onFetchGames={handleFetchGames}
               onBatchScanFetchedGames={handleBatchScanFetchedGames}
+              onCancelBatchScan={handleCancelBatchScan}
               batchScanProgress={batchScanProgress}
+              onOpenBookChapter={(chId) => {
+                setSelectedChapterId(chId);
+                handleSwitchMode('book');
+              }}
               onSelectFetchedGame={(g) => {
                 setScanPgnInput(g.pgn);
                 setScanSide(g.userSide);
@@ -3263,8 +3331,11 @@ export default function App() {
                 handleStartCustomSparring(fen, boardOrientation, title)
               }
               pawnStructures={PAWN_STRUCTURES}
+              repertoireGuide={REPERTOIRE_BOOK_GUIDE}
               bookNotes={bookNotes}
               onSaveBookNote={handleSaveBookNote}
+              bookBookmarks={bookBookmarks}
+              onToggleBookBookmark={handleToggleBookBookmark}
             />
           )}
         </div>
