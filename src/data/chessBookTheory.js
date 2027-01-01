@@ -488,12 +488,13 @@ export const CHESS_BOOK_CHAPTERS = [
         diagram: {
           title: 'Muster-Diagramm: Tarraschs Regel (1... Ta8!)',
           fen: '6k1/5ppp/8/1P6/8/5PP1/r6P/1R4K1 b - - 0 32',
-          moves: ['Ra8', 'b6', 'Rb8', 'Kf7'],
+          moves: ['Ra8', 'b6', 'Rb8', 'Kf2', 'Kf8'],
           moveNotes: [
             '1... Ta8! – Tarraschs Regel: Sofort hinter den feindlichen Freibauern, solange b6-b7 noch nicht da ist!',
             'Weiß schiebt den Bauern vor.',
             '2... Tb8! blockiert b7 von hinten, während der weiße Turm passiv vor b6 steht.',
-            'Jetzt eilt der schwarze König zur Hilfe – die Aktivität rettet die Partie!'
+            'Weiß aktiviert seinen König Richtung Zentrum.',
+            'Jetzt eilt auch der schwarze König über f8-e7 zur Hilfe – die Aktivität rettet die Partie!'
           ],
           caption:
             'Mit ...Ta8-b8 stellt Schwarz den Turm optimal hinter den b-Bauern und neutralisiert den weißen Vorteil.'
